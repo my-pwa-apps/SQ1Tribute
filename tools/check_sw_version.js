@@ -11,6 +11,11 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const baseRef = process.argv[2] || process.env.SW_BASE_REF || 'origin/main';
 
+if (/^0{40}$/.test(baseRef)) {
+    console.log('check_sw_version: initial push has no previous cache version to compare.');
+    process.exit(0);
+}
+
 function git(args) {
     return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 }
@@ -25,8 +30,8 @@ try {
     git(['rev-parse', '--verify', '--quiet', baseRef]);
     baseSw = git(['show', `${baseRef}:serviceworker.js`]);
 } catch {
-    console.log(`check_sw_version: '${baseRef}' is unavailable; skipping.`);
-    process.exit(0);
+    console.error(`check_sw_version: required base '${baseRef}' is unavailable. Fetch it before validating a release.`);
+    process.exit(1);
 }
 
 const swSource = fs.readFileSync(path.join(root, 'serviceworker.js'), 'utf8');
@@ -38,8 +43,8 @@ let changed;
 try {
     changed = git(['diff', '--name-only', baseRef, '--']).split('\n').filter(Boolean);
 } catch {
-    console.log('check_sw_version: unable to diff against the base ref; skipping.');
-    process.exit(0);
+    console.error('check_sw_version: unable to diff against the required base ref.');
+    process.exit(1);
 }
 
 // index.html is cached as the app shell but is not listed by name in ASSETS.

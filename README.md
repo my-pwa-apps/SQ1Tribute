@@ -44,7 +44,7 @@ On a WebXR headset, choose **Enter VR** to play as Wilkins in first person. The 
 
 ## Story
 
-From your broom closet you'll sneak through a burning ship, launch the last escape pod, crash on a desert planet, hustle your way through a frontier outpost and cantina, and finally board the Draknoid warship to steal back the Quantum Drive. More than thirteen locations, one janitor, galactic stakes.
+From your broom closet you'll sneak through a burning ship, launch the last escape pod, crash on a desert planet, hustle your way through a frontier outpost and cantina, and finally board the Draknoid warship to steal back the Quantum Drive. Thirteen locations, one janitor, galactic stakes.
 
 ## Browser Requirements
 
@@ -53,15 +53,22 @@ From your broom closet you'll sneak through a burning ship, launch the last esca
 - Web Audio API (optional — sound degrades gracefully if unsupported)
 - WebXR and WebGL2 for optional first-person VR
 
+Automated functional coverage runs on desktop Chromium, Firefox and WebKit,
+plus Chromium Pixel 5 emulation. WebKit automation is not certification of
+Safari on physical Apple devices. VR remains hardware-unqualified until the
+physical-headset release checklist is recorded.
+
 ## Features
 
-- 13+ fully hand-crafted rooms with Sierra-style pseudo-3D perspective
-- 5-slot save/load system using `localStorage`, with schema validation
+- 13 fully hand-crafted rooms with Sierra-style pseudo-3D perspective
+- 5-slot save/load system using `localStorage`, with schema validation and confirmed deletion
 - Installable as a PWA (service worker + manifest for offline play)
 - Classic canvas-only parser interface, with optional enhanced point-and-click controls
 - Parser snark for wrong verbs, odd commands, and the traditional bad ideas players insist on trying
 - Object highlighting (`F2`, or the Objects button) so touch players can find hotspots without hover
 - Player-set text reading speed (`F8`, or the Text button), defaulting to Instant for reduced-motion users
+- Visible, wrapping conversation choices when keyboard-focused, with one narration announcement channel
+- Reduced-motion preferences suppress screen shake and control-hover movement
 - Recoverable late-game workaround for players who ignored one important shipboard errand
 - Touch-friendly D-pad on small screens in Enhanced mode
 - First-person WebXR mode with head tracking, controller ray interaction, locomotion, and a head-relative Sierra HUD
@@ -112,6 +119,7 @@ Install the development dependencies and run the complete release gate:
 
 ```powershell
 npm install
+npx playwright install chromium firefox webkit
 npm run check
 ```
 
@@ -125,25 +133,39 @@ npm run check
 | `npm run check` | Full local gate: static checks, the cache-version guard, and every Playwright test |
 | `npm run check:ci` | What CI runs: static checks plus the functional suite |
 | `npm run check:sw` | Fails if a cached asset changed without a service worker version bump |
+| `npm run build:release` | Creates an allowlisted static release in `dist/`, including licenses and headers |
 
 Visual baselines are platform-specific and are currently recorded on Windows, so
-CI runs `check:ci` and the visual suite is a local pre-release step.
+CI runs functional tests on Linux and the unchanged visual suite in a separate
+Windows job. Both jobs must pass before release; their hosted results are not
+implied by a local run. Generated release output is uploaded as a CI artifact.
 
 `tools/validate_content.js` enforces the content contract: unknown room and item
 references, flags that are read but never set (or set but never read), a
 `maxScore` larger than the sum of the awards, missing service-worker assets, and
 any content module that is not loaded by the page or cached offline.
-`npm run check` performs JavaScript syntax checks, structured room/item/asset validation, and Playwright tests in desktop Chrome and Pixel 5 emulation. The browser suite covers mode selection, the touch parser, save/load, accessibility mirrors, both final-console puzzle routes, offline reload, update UI, and the absence of full-canvas pixel readbacks. It also compares reviewed visual baselines for the title, representative rooms, and mobile framing. Update those baselines deliberately with `npx playwright test tests/visual.spec.js --update-snapshots` only after reviewing the rendered changes.
+`npm run check` performs JavaScript syntax checks, structured room/item/asset validation, and Playwright tests in desktop Chromium, Firefox, WebKit and Pixel 5 emulation. The browser suite covers mode selection, the touch parser, bounded save/load and legacy migration, accessibility mirrors, both final-console puzzle routes, a keyboard-only victory with natural room cinematics, update UI, and the absence of full-canvas pixel readbacks. Canvas integrity tests reject invalid colors and non-finite geometry in sampled rooms/cinematics. Packaged-build tests stop the server and verify cached startup, headers and exclusion of development files. WebKit uses this real server outage because its simulated offline switch fails before cache fallback on the tested Windows build. Reviewed Windows visual baselines cover the title, representative rooms and mobile framing. Update those baselines deliberately with `npx playwright test tests/visual.spec.js --update-snapshots` only after reviewing the rendered changes.
 
 The WebXR test mocks capability discovery and verifies first-person state, room/floor projection, locomotion mapping, desktop restoration, and a nonblank Three.js render. Browser automation cannot validate stereo comfort or physical controller ergonomics; complete the headset check below before release.
 
 Content metadata, items, and shared puzzle transactions live in [js/content.js](js/content.js). Room groups live in [js/rooms/](js/rooms/); [js/game.js](js/game.js) wires them together and defines dialogs and the intro. Aim for 800 lines per source module and split before 1,500 lines. Existing oversized modules are tracked in [BACKLOG.md](BACKLOG.md); preserve behavior and reviewed screenshots during extraction.
 
-Saves include completed conversation choices. Older saves without conversation history remain loadable and start with no recorded choices. Saving is unavailable during cutscenes, blocking sequences, and active conversations because pending script callbacks cannot be restored. Finish the scene or conversation before saving.
+Saves include completed conversation choices with stable option IDs. Older positional choices migrate using their original indices; saves without history start with no recorded choices. Restoring resets item labels to registered defaults before applying saved metadata, and rejects oversized or wrongly typed data before changing the game. The guard defeat stores elapsed animation progress; older timestamp-only saves settle that animation on entry without changing score. Saving is unavailable during cutscenes, blocking sequences, and active conversations because pending script callbacks cannot be restored. Finish the scene or conversation before saving.
+
+Deleting a slot opens a Delete/Keep confirmation with Keep focused by default.
+Closing the manager or choosing Keep preserves the save. Empty Load controls
+are disabled, and the slot manager scrolls on short screens. Saves still have
+no in-game export/backup facility: clearing site data permanently removes them.
 
 ## Production Deployment
 
-The repository root is the deploy directory. Publish it unchanged to a static HTTPS host. Relative asset and service-worker paths support both root domains and project subpaths such as GitHub Pages.
+Run `npm run build:release` and publish only the generated `dist/` directory to
+a static HTTPS host. The packaging tool copies the service worker's asset list,
+the worker, security headers and license files; it excludes source-control data,
+tests, review documents and development tools. Its generated manifest records
+the cache version and file allowlist. There is still no bundling or runtime
+installation. Relative asset and service-worker paths support root domains and
+project subpaths; verify the chosen deployment path before promotion.
 
 - Cloudflare Pages and Netlify consume the included [_headers](_headers) file for CSP, framing, MIME, referrer, and permissions policies.
 - GitHub Pages ignores `_headers`; apply equivalent headers through a proxy/CDN if those protections are required.
@@ -152,14 +174,15 @@ The repository root is the deploy directory. Publish it unchanged to a static HT
 
 ### Release Checklist
 
-1. Run `npm ci` and `npm run check`.
-2. Increment `VERSION` in [serviceworker.js](serviceworker.js) after every code change.
-3. Deploy the repository root over HTTPS and verify response headers where the host supports them.
+1. Run `npm ci` and install the Playwright browsers listed above.
+2. Increment `VERSION` in [serviceworker.js](serviceworker.js) after runtime changes, then run `npm run check`. Fetch the comparison ref first; missing refs fail the cache-version gate. Only an explicit all-zero initial-push ref bypasses comparison.
+3. Require both hosted CI jobs, run `npm run build:release`, then deploy only `dist/` over HTTPS and verify response headers and any project subpath on the actual host.
 4. Start a game, save and restore a slot, and complete a parser command in both interface modes.
 5. On a touch device, verify Enhanced is the first-run default and Classic exposes its parser and D-pad.
 6. Reload once online, switch the browser offline, and confirm the installed app still starts.
 7. Deploy a second version and confirm the keyboard-accessible update prompt reloads the new worker.
 8. On a physical headset, enter and exit VR; verify stereo comfort, head-relative locomotion, both controllers, every action mode, inventory selection, room exits, death/restart, and cutscene skipping.
+9. Record screen-reader, zoom/reduced-motion, representative-device performance and audio-listening checks before advertising those experiences as validated. Automated axe checks and emulation do not replace these checks.
 
 ## License
 

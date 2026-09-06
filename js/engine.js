@@ -91,6 +91,7 @@ class GameEngine {
         // Game state
         this.rooms = {};
         this.items = {};
+        this.itemDefaults = {};
         this.currentRoomId = null;
         this.inventory = [];
         this.score = 0;
@@ -270,6 +271,7 @@ class GameEngine {
             drawTitleBackdrop: definition.drawTitleBackdrop || null,
             sound: definition.sound || null,
             soundFactory: definition.soundFactory || null,
+            validateSaveFlags: definition.validateSaveFlags || null,
             victory: {
                 headline: victory.headline || 'CONGRATULATIONS!',
                 subhead: victory.subhead || 'You have completed the adventure!',
@@ -350,7 +352,6 @@ class GameEngine {
         });
 
         this._on(document, 'keydown', (e) => {
-            this.keysDown[e.key] = true;
             this.sound.init().finally(() => this.updateSoundUI());
 
             // Focus trapping inside modal
@@ -362,7 +363,8 @@ class GameEngine {
                     return;
                 }
                 if (e.key === 'Tab') {
-                    const focusables = Array.from(this.dom.saveModal.querySelectorAll('button, [tabindex]:not([tabindex="-1"])'));
+                    const focusables = Array.from(this.dom.saveModal.querySelectorAll('button, [tabindex]:not([tabindex="-1"])'))
+                        .filter(element => !element.disabled && !element.hidden && element.getClientRects().length > 0);
                     if (focusables.length > 0) {
                         const first = focusables[0];
                         const last = focusables[focusables.length - 1];
@@ -381,6 +383,12 @@ class GameEngine {
                 }
                 return;
             }
+
+            const target = e.target instanceof Element ? e.target : null;
+            if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+            if (target?.closest('button, a[href], [role="button"]') &&
+                (e.key === 'Enter' || e.key === ' ')) return;
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
 
             if (e.key === 'F10') {
                 e.preventDefault();
@@ -455,8 +463,13 @@ class GameEngine {
             }
             // AGI-inspired: dismiss text window with Enter/Space/Escape
             if (this.textWindow && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) {
+                e.preventDefault();
                 this.dismissTextWindow();
                 return;
+            }
+            if (e.key.startsWith('Arrow')) {
+                e.preventDefault();
+                if (!this.textWindow && !this.dead && !this.won) this.keysDown[e.key] = true;
             }
             if (this.handleClassicKey(e)) return;
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -522,7 +535,7 @@ class GameEngine {
         if (this.dom.touchParser) {
             this._on(this.dom.touchParser, 'submit', (e) => {
                 e.preventDefault();
-                if (this.titleScreen || this.dead || this.won) return;
+                if (this.titleScreen || this.dead || this.won || this.cutscene || this.sequence || this.activeDialog) return;
                 const command = this.dom.touchParserInput.value.trim();
                 if (!command) return;
                 if (this.normalizeParserText(command) !== 'again') this.lastCommand = command;
@@ -549,32 +562,7 @@ class GameEngine {
                 this.handleTitleInput(coords.x, coords.y);
                 return;
             }
-            if (this.dead || this.won) return;
-            if (this.sequence) {
-                if (this.textWindow) this.dismissTextWindow();
-                return;
-            }
-            // Handle dialog options (same as click handler)
-            if (this.activeDialog && this.activeDialog.phase === 'options') {
-                const r = this._getDialogBoxRect();
-                if (r) {
-                    const lines = this.activeDialog.visibleOptions;
-                    if (coords.x >= r.boxX && coords.x <= r.boxX + r.boxW &&
-                        coords.y >= r.boxY + r.pad && coords.y <= r.boxY + r.pad + lines.length * r.lineH) {
-                        const idx = Math.floor((coords.y - r.boxY - r.pad) / r.lineH);
-                        if (idx >= 0 && idx < lines.length) {
-                            this.sound.uiClick();
-                            this.selectDialogOption(idx);
-                        }
-                    }
-                }
-                return;
-            }
-            if (this.textWindow) {
-                if (!this.canChainAfterDismiss()) { this.dismissTextWindow(); return; }
-                this.dismissTextWindow();
-            }
-            this.handleClick(coords.x, coords.y);
+            this.handleCanvasActivate(coords.x, coords.y);
         }, { passive: false });
 
         this._on(this.canvas, 'touchmove', (e) => {
@@ -777,7 +765,14 @@ class GameEngine {
 
     // ---- Room Management ----
     registerRoom(room) { this.rooms[room.id] = room; }
-    registerItem(item) { this.items[item.id] = item; }
+    registerItem(item) {
+        this.items[item.id] = item;
+        this.itemDefaults[item.id] = { name: item.name, description: item.description };
+    }
+
+    resetItemMetadata() {
+        for (const [id, metadata] of Object.entries(this.itemDefaults)) Object.assign(this.items[id], metadata);
+    }
 
     startNewGame() {
         this.titleScreen = false;
@@ -962,7 +957,7 @@ class GameEngine {
     // ---- Messages ----
     announce(text) {
         if (!this.dom.accessibility || !text) return;
-        this.dom.accessibility.textContent = text;
+        if (this.dom.accessibility.textContent !== text) this.dom.accessibility.textContent = text;
     }
 
     clearAccessibleDialogOptions() {
@@ -1180,7 +1175,7 @@ class GameEngine {
 
     /** Trigger screen shake with given intensity (pixels of max offset) */
     shake(intensity) {
-        this.screenShake = intensity || 8;
+        this.screenShake = this._prefersReducedMotion() ? 0 : (intensity || 8);
     }
 
     // ---- Death & Victory ----
@@ -1198,6 +1193,8 @@ class GameEngine {
 
     restart() {
         this.inventory = [];
+        this.resetItemMetadata();
+        this.keysDown = {};
         this.restoreDialogChoices();
         this.score = 0;
         this.lastScoreDelta = 0;
@@ -1556,7 +1553,9 @@ class GameEngine {
             const previousItem = this.selectedItem;
             this.currentAction = parsed.verb;
             this.selectedItem = null;
-            this.performAction(hotspot);
+            const parserHandler = hotspot.parserVerbs && Object.hasOwn(hotspot.parserVerbs, firstWord)
+                ? hotspot.parserVerbs[firstWord] : null;
+            this.performAction(parserHandler ? { ...hotspot, [parsed.verb]: parserHandler } : hotspot);
             this.currentAction = previousAction;
             this.selectedItem = previousItem;
             return;
@@ -2492,12 +2491,18 @@ class GameEngine {
             const saved = savedChoices && Object.hasOwn(savedChoices, dialogId) ? savedChoices[dialogId] : null;
             if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
             for (const topic of dialog.topics) {
-                topic.options.forEach((_option, index) => {
-                    const key = `${topic.id}_${index}`;
-                    if (Object.hasOwn(saved, key) && saved[key] === true) dialog.chosenOptions[key] = true;
+                topic.options.forEach((option, index) => {
+                    const key = this.dialogOptionKey(topic.id, option, index);
+                    const legacy = `${topic.id}_${option.legacyIndex ?? index}`;
+                    if ((Object.hasOwn(saved, key) && saved[key] === true) ||
+                        (Object.hasOwn(saved, legacy) && saved[legacy] === true)) dialog.chosenOptions[key] = true;
                 });
             }
         }
+    }
+
+    dialogOptionKey(topicId, option, index) {
+        return option.id ? `${topicId}:${option.id}` : `${topicId}_${index}`;
     }
 
     /** Start a dialog conversation (AGS Dialog.Start). */
@@ -2508,6 +2513,11 @@ class GameEngine {
             ? dlg.topics.find(t => t.id === topicId)
             : dlg.topics.find(t => t.id === dlg.startTopic);
         if (!topic) return;
+        this.keysDown = {};
+        this.playerWalking = false;
+        this.playerTargetX = null;
+        this.playerTargetY = null;
+        this.pendingAction = null;
 
         // Show the NPC's greeting as a text window, then show options
         this.activeDialog = {
@@ -2541,7 +2551,7 @@ class GameEngine {
         for (let i = 0; i < topic.options.length; i++) {
             const opt = topic.options[i];
             // Skip if it was a once-only option and already chosen
-            if (opt.once && dlg.chosenOptions[this.activeDialog.topicId + '_' + i]) continue;
+            if (opt.once && dlg.chosenOptions[this.dialogOptionKey(topic.id, opt, i)]) continue;
             // Skip if condition is specified and not met
             if (opt.condition && !opt.condition(this)) continue;
             visibleOpts.push({ index: i, opt });
@@ -2556,7 +2566,7 @@ class GameEngine {
 
         // Build the dialog options display (AGS-style numbered list in blue box)
         const lines = visibleOpts.map((v, idx) => {
-            const chosen = dlg.chosenOptions[this.activeDialog.topicId + '_' + v.index];
+            const chosen = dlg.chosenOptions[this.dialogOptionKey(topic.id, v.opt, v.index)];
             const prefix = (idx + 1) + '. ';
             return { text: prefix + v.opt.text, chosen: !!chosen, optIndex: v.index };
         });
@@ -2583,7 +2593,7 @@ class GameEngine {
         this.clearAccessibleDialogOptions();
 
         // Mark as chosen (AGS DFLG_HASBEENCHOSEN)
-        dlg.chosenOptions[this.activeDialog.topicId + '_' + optInfo.optIndex] = true;
+        dlg.chosenOptions[this.dialogOptionKey(topic.id, opt, optInfo.optIndex)] = true;
 
         // Show the player's line first, then NPC response
         if (opt.response) {
@@ -2956,7 +2966,7 @@ class GameEngine {
         ctx.clearRect(0, 0, this.WIDTH, this.HEIGHT);
 
         // Apply screen shake offset
-        const shaking = this.screenShake > 0;
+        const shaking = this.screenShake > 0 && !this._prefersReducedMotion();
         if (shaking) {
             const shakeX = (Math.random() - 0.5) * this.screenShake * 2;
             const shakeY = (Math.random() - 0.5) * this.screenShake * 2;
@@ -4400,6 +4410,33 @@ class GameEngine {
     // ---- Save / Load ----
     getSaveKey(slot) { return `${this.game.storagePrefix}_save_${slot}`; }
 
+    validateSaveDetails(data, flags) {
+        const record = value => value && typeof value === 'object' && !Array.isArray(value);
+        const boundedEntries = (value, max) => record(value) && Object.keys(value).length <= max;
+        if (data.inventory.length > 128 || !boundedEntries(flags, 512)) return false;
+        for (const [key, value] of Object.entries(flags)) {
+            if (key.length > 128 || !(typeof value === 'boolean' ||
+                (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER) ||
+                (typeof value === 'string' && value.length <= 1024))) return false;
+        }
+        if (this.game.validateSaveFlags && !this.game.validateSaveFlags(flags)) return false;
+        if (data.itemNames !== undefined) {
+            if (!boundedEntries(data.itemNames, 128)) return false;
+            for (const info of Object.values(data.itemNames)) {
+                if (!record(info) || typeof info.name !== 'string' || info.name.length > 128 ||
+                    typeof info.description !== 'string' || info.description.length > 4096) return false;
+            }
+        }
+        if (data.dialogChoices !== undefined) {
+            if (!boundedEntries(data.dialogChoices, 128)) return false;
+            for (const choices of Object.values(data.dialogChoices)) {
+                if (!boundedEntries(choices, 256) || Object.entries(choices).some(([key, value]) =>
+                    key.length > 256 || typeof value !== 'boolean')) return false;
+            }
+        }
+        return true;
+    }
+
     getSaveData() {
         return {
             version: SAVE_VERSION,
@@ -4448,6 +4485,7 @@ class GameEngine {
         try {
             const raw = this.safeStorageGet(this.getSaveKey(slot));
             if (!raw) { this.showMessage('That slot is empty.'); return; }
+            if (raw.length > 262144) { this.showMessage('Save data is too large.'); return; }
             const data = JSON.parse(raw);
             // Validate save data structure
             if (!data || typeof data !== 'object' ||
@@ -4474,10 +4512,13 @@ class GameEngine {
                     safeFlags[k] = v;
                 }
             }
+            if (!this.validateSaveDetails(data, safeFlags)) {
+                this.showMessage('Save data is corrupted.'); return;
+            }
             const playerX = Math.max(30, Math.min(610, data.playerX));
             const playerY = Math.max(280, Math.min(370, data.playerY));
             // Filter inventory to known string item IDs
-            this.inventory = data.inventory.filter(x => typeof x === 'string' && Object.hasOwn(this.items, x));
+            this.inventory = [...new Set(data.inventory.filter(x => typeof x === 'string' && Object.hasOwn(this.items, x)))];
             this.score = Math.max(0, Math.min(this.maxScore, Math.floor(data.score)));
             this.flags = safeFlags;
             this.restoreDialogChoices(data.dialogChoices);
@@ -4497,6 +4538,8 @@ class GameEngine {
             this.playerFacing = ['toward', 'away', 'left', 'right'].includes(data.playerFacing)
                 ? data.playerFacing : 'toward';
             this.screenShake = 0;
+            this.keysDown = {};
+            this.resetItemMetadata();
             // Restore modified item names/descriptions
             if (data.itemNames) {
                 for (const [id, info] of Object.entries(data.itemNames)) {
@@ -4528,10 +4571,12 @@ class GameEngine {
     }
 
     getSlotInfo(slot) {
+        const raw = this.safeStorageGet(this.getSaveKey(slot));
+        if (raw === null || raw === undefined) return null;
         try {
-            const raw = this.safeStorageGet(this.getSaveKey(slot));
-            if (!raw) return null;
+            if (raw.length > 262144) throw new Error('Save too large');
             const data = JSON.parse(raw);
+            if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid save');
             const room = Object.hasOwn(this.rooms, data.currentRoomId) ? this.rooms[data.currentRoomId] : null;
             const date = new Date(data.timestamp);
             return {
@@ -4539,7 +4584,7 @@ class GameEngine {
                 score: data.score || 0,
                 date: date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             };
-        } catch { return null; }
+        } catch { return { room: 'Unreadable save', invalid: true }; }
     }
 
     openSaveModal(mode) {
@@ -4565,7 +4610,8 @@ class GameEngine {
                 nameDiv.textContent = `Slot ${i + 1}: ${info.room}`;
                 const detailDiv = document.createElement('div');
                 detailDiv.className = 'slot-detail';
-                detailDiv.textContent = `Score: ${info.score}/${this.maxScore} \u2022 ${info.date}`;
+                detailDiv.textContent = info.invalid ? 'Load to check, or delete this slot.'
+                    : `Score: ${info.score}/${this.maxScore} \u2022 ${info.date}`;
                 infoDiv.appendChild(nameDiv);
                 infoDiv.appendChild(detailDiv);
             } else {
@@ -4582,7 +4628,8 @@ class GameEngine {
             const actionBtn = document.createElement('button');
             actionBtn.className = 'slot-action';
             actionBtn.textContent = mode === 'save' ? 'Save' : 'Load';
-            if (mode === 'load' && !info) actionBtn.style.opacity = '0.3';
+            actionBtn.setAttribute('aria-label', `${actionBtn.textContent} Slot ${i + 1}`);
+            actionBtn.disabled = mode === 'load' && !info;
             actionBtn.addEventListener('click', () => {
                 if (mode === 'save') {
                     this.saveGame(i);
@@ -4598,17 +4645,43 @@ class GameEngine {
                 delBtn.className = 'slot-action delete';
                 delBtn.textContent = 'X';
                 delBtn.title = 'Delete save';
+                delBtn.setAttribute('aria-label', `Delete Slot ${i + 1}`);
                 delBtn.addEventListener('click', () => {
-                    this.deleteSave(i);
-                    this.openSaveModal(mode);
+                    const actions = document.createElement('div');
+                    actions.className = 'slot-confirm';
+                    const prompt = document.createElement('span');
+                    prompt.textContent = `Delete Slot ${i + 1}?`;
+                    const confirm = document.createElement('button');
+                    confirm.className = 'slot-action delete';
+                    confirm.textContent = 'Delete';
+                    confirm.setAttribute('aria-label', `Confirm delete Slot ${i + 1}`);
+                    const keep = document.createElement('button');
+                    keep.className = 'slot-action';
+                    keep.textContent = 'Keep';
+                    keep.setAttribute('aria-label', `Keep Slot ${i + 1}`);
+                    const refresh = () => {
+                        this.openSaveModal(mode);
+                        const refreshedRow = this.dom.slotList.children[i];
+                        const target = refreshedRow.querySelector('button:not(:disabled)');
+                        (target || this.dom.saveModal.querySelector('#save-modal-close')).focus();
+                    };
+                    confirm.addEventListener('click', () => {
+                        this.deleteSave(i);
+                        refresh();
+                    });
+                    keep.addEventListener('click', refresh);
+                    actions.append(prompt, confirm, keep);
+                    actionBtn.hidden = true;
+                    delBtn.replaceWith(actions);
+                    keep.focus();
                 });
                 row.appendChild(delBtn);
             }
             list.appendChild(row);
         }
+        if (!modal.classList.contains('open')) this._modalPrevActiveElement = document.activeElement;
         modal.classList.add('open');
-        this._modalPrevActiveElement = document.activeElement;
-        const firstBtn = modal.querySelector('button');
+        const firstBtn = modal.querySelector('button:not(:disabled)');
         if (firstBtn) firstBtn.focus();
     }
 

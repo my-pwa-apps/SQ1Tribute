@@ -25,11 +25,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: '"Welcome to the cantina, smoothskin. What can old Grix do for ya?"',
                 options: [
                     {
+                        id: 'place', legacyIndex: 0,
                         text: 'What is this place?',
                         response: '"This here is the finest — and only — cantina on Kerona. We got drinks, music, and just the right amount of danger. Been running this joint for 30 cycles now."',
                         once: true
                     },
                     {
+                        id: 'buy_ale', legacyIndex: 1,
                         text: 'I\'d like a Keronian Ale. (10 buckazoids)',
                         response: '"Sure thing, smoothskin." The bartender pours you a shimmering green Keronian Ale and slides it across the bar. "Don\'t drink it all at once."',
                         action: (eng) => {
@@ -38,32 +40,38 @@ document.addEventListener('DOMContentLoaded', () => {
                         condition: (eng) => eng.hasItem('credits') && !eng.hasItem('drink') && (eng.getFlag('credits_amount') || 0) >= 10
                     },
                     {
+                        id: 'cannot_afford', legacyIndex: 2,
                         text: 'I\'d like a Keronian Ale.',
                         response: '"Can\'t pour what you can\'t pay for. 10 buckazoids, smoothskin."',
                         condition: (eng) => eng.hasItem('credits') && !eng.hasItem('drink') && (eng.getFlag('credits_amount') || 0) < 10
                     },
                     {
+                        id: 'already_holding', legacyIndex: 3,
                         text: 'I\'d like another ale.',
                         response: '"You already got a drink. Don\'t be greedy, smoothskin."',
                         condition: (eng) => eng.hasItem('drink')
                     },
                     {
+                        id: 'draknoids', legacyIndex: 4,
                         text: 'Know anything about the Draknoids?',
                         response: '"Draknoids? Bad news, those ones. Mean, scaly, and they don\'t tip. They got a flagship somewhere in the Earnon sector. Talk to that pilot over there — Zorthak. He knows more than he lets on."',
                         once: true
                     },
                     {
+                        id: 'pilot', legacyIndex: 5,
                         text: 'Who\'s that pilot over there?',
                         response: '"That\'s Zorthak. Used to be the best navigator in the sector before the drink got him. Literally. He crashed a freighter into a bar. Buy him an ale and he might share some useful intel."',
                         once: true,
                         condition: (eng) => !eng.getFlag('pilot_left')
                     },
                     {
+                        id: 'scouts', legacyIndex: 6,
                         text: 'Seen anything unusual lately?',
                         response: '"Unusual? Ha! Everything\'s unusual out here. Though I did see some Draknoid scouts sniffing around the landing pad last week. Buyer beware if you\'re planning to fly anywhere."',
                         once: true
                     },
                     {
+                        id: 'goodbye', legacyIndex: 7,
                         text: 'Never mind. Goodbye.',
                         response: '"Keep your nose clean, smoothskin."',
                         endDialog: true
@@ -83,21 +91,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: '"*hic* Name\'s Zorthak. Best pilot... well, FORMER best pilot in the sector."',
                 options: [
                     {
+                        id: 'license', legacyIndex: 0,
                         text: 'What happened to your license?',
                         response: '"Crashed a cargo hauler into this very cantina three cycles ago. In my defense, the autopilot was broken AND I was celebrating my birthday. Grix rebuilt the place, but the Pilot\'s Guild wasn\'t as forgiving."',
                         once: true
                     },
                     {
+                        id: 'draknoids', legacyIndex: 1,
                         text: 'Tell me about the Draknoids.',
                         response: '"The Draknoids... *hic*... they\'re up to something big. Got a flagship hidden in the Earnon sector. But I ain\'t saying more without a drink in my hand. A Keronian Ale would loosen these lips real nice."',
                         once: true
                     },
                     {
+                        id: 'offer', legacyIndex: 2,
                         text: 'Can I buy you a drink?',
                         response: '"Now you\'re speaking my language! A Keronian Ale — tell Grix to put it on your tab."',
                         condition: (eng) => !eng.hasItem('drink') && !eng.getFlag('pilot_has_drink')
                     },
                     {
+                        id: 'give_ale', legacyIndex: 3,
                         text: 'Here, have this ale.',
                         response: '"For ME?! You\'re a saint among smoothskins!"',
                         condition: (eng) => eng.hasItem('drink') && !eng.getFlag('pilot_has_drink'),
@@ -107,11 +119,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         nextTopic: 'after_drink'
                     },
                     {
+                        id: 'shuttle', legacyIndex: 4,
                         text: 'Know any way off this rock?',
                         response: '"There\'s a cargo shuttle on the landing pad outside. Spaceworthy enough, but you\'d need nav coordinates. *hic* And a death wish, depending on where you\'re headed."',
                         once: true
                     },
                     {
+                        id: 'goodbye', legacyIndex: 5,
                         text: 'I need to go. See you around.',
                         response: '"Yeah, yeah... I\'ll be right here. Not like I got anywhere to go."',
                         endDialog: true
@@ -123,6 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: 'Zorthak grabs the ale and downs half in one gulp. His eyes light up. "Alright, alright, I PROMISED info and Zorthak keeps his word..."',
                 options: [
                     {
+                        id: 'coordinates', legacyIndex: 0,
                         text: 'Tell me everything about the Draknoids.',
                         response: '"Those Draknoid thugs... I did a cargo run near their flagship last month. Got the coordinates logged before they chased me off. Here — take this nav chip. It\'ll get you right to \'em." He slides a chip across the table.',
                         action: (eng) => {
@@ -131,6 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         endDialog: true
                     },
                     {
+                        id: 'weapon', legacyIndex: 1,
                         text: 'What else do you know?',
                         response: '"I know that this ale is DIVINE. Oh, you mean useful stuff? The Draknoids guard their ship with some kind of energy barrier. You\'ll need serious firepower to get past their guards. Check Tiny\'s shop — he sells hardware."',
                         once: true
@@ -150,16 +166,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: '"*cough* ... Someone\'s there? Oh thank the stars. I\'m Korvak — chief engineer. My leg\'s pinned. I\'ve been here since the attack."',
                 options: [
                     {
+                        id: 'attack', legacyIndex: 0,
                         text: 'What happened?',
                         response: '"Draknoids hit the ship with a tri-pulse EMP, then boarded. They were after something specific — heard them shouting about "the drive". The explosion in the reactor bay trapped me here. Most of the crew... they didn\'t make it."',
                         once: true
                     },
                     {
+                        id: 'survivors', legacyIndex: 1,
                         text: 'Are there any survivors?',
                         response: '"I heard voices in the pod bay — maybe some made it out. One of their boarding tablets was logging prisoners as they dragged crewmates toward the shuttle. They took some of us alive. If that list reached their ship, there may still be time."',
                         once: true
                     },
                     {
+                        id: 'cutter', legacyIndex: 2,
                         text: 'I need to get to the escape pods.',
                         response: '"Right, of course. Here — take my plasma cutter. It\'s fine tool, cut through any jammed door or panel. Even field emitters, in a pinch. Promise me you\'ll try to find the others?"',
                         condition: (eng) => !eng.getFlag('korvak_gave_cutter'),
@@ -172,11 +191,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         once: true
                     },
                     {
+                        id: 'injury', legacyIndex: 3,
                         text: 'Let me take a look at that leg.',
                         response: '"It\'s not pretty. I could survive if I had a medkit — there should be one in the fire suppression cabinet on the left wall, right here in this room. Emergency pods carry another in their crash lockers, but that won\'t help me once you launch. I\'d get this one myself but... well."',
                         once: true
                     },
                     {
+                        id: 'heal', legacyIndex: 4,
                         text: 'I found a medkit.',
                         response: '"You beautiful, beautiful janitor. Hand it over... ah. That\'s better. I can get myself out now. I\'ll try to make for the life rafts on deck two. Go — I\'ll slow you down. And Wilkins? Don\'t let those reptiles win."',
                         condition: (eng) => eng.hasItem('medkit') && !eng.getFlag('korvak_freed'),
@@ -187,6 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         endDialog: true
                     },
                     {
+                        id: 'goodbye', legacyIndex: 5,
                         text: 'I have to go. Hang tight.',
                         response: '"Go. Save yourself. And maybe everyone else. No pressure."',
                         endDialog: true
@@ -206,16 +228,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: '"Don\'t come any closer! I have a... a spanner. A quite large spanner."',
                 options: [
                     {
+                        id: 'introductions', legacyIndex: 0,
                         text: 'I\'m not going to hurt you.',
                         response: '"...You\'re not Draknoid. You\'re a smoothskin like me! Oh thank goodness. I\'m Pipz. This is — was — my family\'s freighter. We were making a delivery run when the Draknoids jumped us."',
                         once: true
                     },
                     {
+                        id: 'family', legacyIndex: 1,
                         text: 'What happened to your family?',
                         response: '"Dad managed to get me into the emergency hatch before they boarded. I saw them take him and mum on their ship. They said something about a... brig. A detention cell. They might still be alive!"',
                         once: true
                     },
                     {
+                        id: 'supplies', legacyIndex: 2,
                         text: 'Is there anything useful on this freighter?',
                         response: '"The cargo hold is mostly torched, but I\'ve been living up here near the bridge. Dad always kept a frequency chip in the emergency locker — still works. The blast knocked the cargo manifest out by the hull breach. Oh, and I found this prisoner badge near the hatch..."',
                         action: (eng) => {
@@ -230,11 +255,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         once: true
                     },
                     {
+                        id: 'rescue', legacyIndex: 3,
                         text: 'I\'m heading to the Draknoid ship.',
                         response: '"PLEASE — if you find my parents, bring them home. Their names are Jorv and Mella Vance. Please. I\'ll wait here." Her eyes are huge. You really can\'t say no to that.',
                         once: true
                     },
                     {
+                        id: 'thanks', legacyIndex: 4,
                         text: 'Your parents are safe.',
                         response: '"They\'re... they\'re ALIVE?! Oh stars, oh stars!" She bursts into tears. Happy ones. "Thank you. THANK YOU. I\'ll tell everyone what you did. You\'re a hero!" Somewhat embarrassingly, she hugs your leg.',
                         condition: (eng) => eng.getFlag('rescued_prisoners'),
@@ -247,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         endDialog: true
                     },
                     {
+                        id: 'goodbye', legacyIndex: 5,
                         text: 'I have to go. Stay hidden.',
                         response: '"I will. I\'ve been hiding for seventeen hours. I\'m basically a professional by now."',
                         endDialog: true
@@ -266,32 +294,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 text: '"Welcome, welcome! Tiny\'s Trading Post — where every deal is a steal! ...For me, mostly."',
                 options: [
                     {
+                        id: 'ray', legacyIndex: 0,
                         text: 'Tell me about the Pulsar Ray.',
                         response: '"Ah, the Mark IV Pulsar Ray! Compact, reliable, and packs a punch. Only 30 buckazoids. Perfect for, uh, \'personal protection\'. Every spacefarer should have one."',
                         once: true,
                         condition: (eng) => !eng.getFlag('bought_ray')
                     },
                     {
+                        id: 'jetpack', legacyIndex: 1,
                         text: 'What about the jet pack?',
                         response: '"ZephyrTech personal propulsion unit! Only 500 buckazoids. A bargain at twice the price!" His huge eyes blink. "No haggling."',
                         once: true
                     },
                     {
+                        id: 'shield', legacyIndex: 2,
                         text: 'That shield belt looks nice.',
                         response: '"Personal deflector shield — top of the line! 200 buckazoids. I\'d demonstrate but the last customer who tried it fried my display case. Insurance doesn\'t cover that."',
                         once: true
                     },
                     {
+                        id: 'trade', legacyIndex: 3,
                         text: 'Got anything to sell or trade?',
                         response: '"I buy crystals, rare minerals, alien artifacts, data cores — anything valuable. If you got something interesting, show it to me! I pay fair prices... mostly."',
                         once: true
                     },
                     {
+                        id: 'refunds', legacyIndex: 4,
                         text: 'What\'s the deal with the refund policy?',
                         response: '"NO refunds. NO returns. NO complaints. Last guy who complained got his money back — in the form of a one-way ticket to the Keronian desert. Read the sign." He points emphatically.',
                         once: true
                     },
                     {
+                        id: 'goodbye', legacyIndex: 5,
                         text: 'Just browsing. Goodbye.',
                         response: '"Come back when your wallet is ready! Tiny\'s always open."',
                         endDialog: true
@@ -643,7 +677,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // ===== PHASE 4: ATTACK! =====
                 else if (introPhase === 4) {
-                    if (t < 50) fireOnce('p4_boom1', () => { engine.sound.explosion(); engine.shake(14); });
+                    fireOnce('p4_boom1', () => { engine.sound.explosion(); engine.shake(14); });
                     if (t > 1400) fireOnce('p4_boom2', () => { engine.sound.explosion(); engine.shake(10); });
                     const flash1 = t < 400 ? (1 - t / 400) : 0;
                     const flash2 = (t > 1400 && t < 1800) ? (1 - (t - 1400) / 400) : 0;

@@ -64,7 +64,7 @@ const sharedRules = {
 
 module.exports = [
     {
-        ignores: ['node_modules/**', 'js/vendor/**', 'test-results/**', 'playwright-report/**', 'screenshots/**']
+        ignores: ['node_modules/**', 'dist/**', 'js/vendor/**', 'test-results/**', 'playwright-report/**', 'screenshots/**']
     },
     {
         files: ['js/**/*.js', 'serviceworker.js'],

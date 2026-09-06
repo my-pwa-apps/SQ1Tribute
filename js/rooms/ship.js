@@ -3,6 +3,9 @@
 // ============================================================
 
 StarSweeper.defineRooms((engine) => {
+    const scoopPuddle = (e) => e.showMessage('You cup your hands and try to scoop up the purple goo. It slips through your fingers and leaves them tingling. And slightly purple. That\'ll wash out. Probably.');
+    const drinkPuddle = (e) => e.die('Against every warning label you\'ve ever cleaned off a bottle, you drink the glowing purple fluid. You have approximately four seconds to appreciate your life choices before you dissolve into a slightly-more-purple puddle. Congratulations: you are now the mess you were meant to clean.');
+    const puddleVerbs = { drink: drinkPuddle, touch: scoopPuddle };
     // ========== ROOM 1: BROOM CLOSET ==========
     engine.registerRoom({
         id: 'broom_closet',
@@ -700,7 +703,8 @@ StarSweeper.defineRooms((engine) => {
                 name: 'Purple Puddle', x: 114, y: 316, w: 58, h: 24,
                 description: 'A puddle of mysterious purple fluid.',
                 look: (e) => { if (!engine.getFlag('looked_puddle')) { engine.setFlag('looked_puddle'); e.addScore(2); } e.showMessage('A slowly expanding puddle of purple liquid, dripping from a bottle on the shelf above. You\'ve been meaning to clean that up for six months. It\'s developed a faint glow. That\'s... probably fine.'); },
-                get: (e) => e.showMessage('You cup your hands and try to scoop up the purple goo. It slips through your fingers and leaves them tingling. And slightly purple. That\'ll wash out. Probably.'),
+                get: scoopPuddle,
+                parserVerbs: puddleVerbs,
                 use: (e) => e.showMessage('You consider mopping it up but then remember: the ship is exploding. Priorities, Wilkins. Priorities.'),
                 talk: (e) => e.showMessage('"What ARE you?" you ask the puddle. It bubbles. You decide not to ask again.')
             },
@@ -708,8 +712,9 @@ StarSweeper.defineRooms((engine) => {
                 name: 'Drink Puddle', x: 114, y: 331, w: 58, h: 10,
                 description: 'The glowing purple fluid. Surely drinking it is a fine idea.',
                 look: (e) => e.showMessage('Up close, the puddle smells faintly of ozone and regret.'),
-                use: (e) => e.die('Against every warning label you\'ve ever cleaned off a bottle, you drink the glowing purple fluid. You have approximately four seconds to appreciate your life choices before you dissolve into a slightly-more-purple puddle. Congratulations: you are now the mess you were meant to clean.'),
-                get: (e) => e.die('You cup a handful of glowing purple liquid and, in the sort of decision that separates janitors from astronauts, drink it. Your atoms briefly vibrate in a new and exciting key. Then they stop vibrating altogether.')
+                use: drinkPuddle,
+                get: scoopPuddle,
+                parserVerbs: puddleVerbs
             },
             {
                 name: 'Safety Poster', x: 540, y: 98, w: 50, h: 62,

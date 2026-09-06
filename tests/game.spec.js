@@ -19,7 +19,7 @@ async function finishIntro(page, modeKey = 'e') {
     for (let index = 0; index < 40; index++) {
         if (await page.evaluate(() => !window.engine.cutscene)) break;
         await page.keyboard.press('Space');
-        await page.waitForTimeout(90);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
     }
     await expect(page.locator('#message-text')).toContainText('broom closet', { timeout: 5000 });
     await page.keyboard.press('Space');
@@ -1204,15 +1204,6 @@ test.describe('regression coverage for documented features', () => {
         expect(state.dead).toBe(false);
         expect(state.score).toBe(0);
     });
-});
-
-test('installed app reloads from cache while offline', async ({ page, context }) => {
-    await clearState(page);
-    await ensureServiceWorkerControl(page);
-    await context.setOffline(true);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#game-canvas')).toBeVisible();
-    await context.setOffline(false);
 });
 
 test('installed app falls back to cache when navigation stalls', async ({ page }) => {

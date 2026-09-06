@@ -432,7 +432,7 @@ class SoundEngine {
     /** Run an ambient loop with every source it creates routed to the ambient bus. */
     _startAmbientLoop(body, intervalMs) {
         this._ambientTimer = setInterval(() => {
-            if (this.muted || !this.ctx || !this._ambientBus) return;
+            if (this.muted || !this.ctx || this.ctx.state !== 'running' || !this._ambientBus) return;
             this._ambientDest = this._ambientBus;
             try { body(); } finally { this._ambientDest = null; }
         }, intervalMs);

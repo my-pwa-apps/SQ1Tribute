@@ -23,6 +23,14 @@
         startRoom: 'broom_closet',
         startX: 320,
         startY: 310,
+        validateSaveFlags(flags) {
+            const counters = new Set(['credits_amount', 'desert_timer', 'guard_shoot_elapsed',
+                'guard_shoot_px', 'guard_shoot_start']);
+            return Object.entries(flags).every(([key, value]) =>
+                counters.has(key) || key.startsWith('hint_count_')
+                    ? typeof value === 'number' && Number.isFinite(value) && value >= 0
+                    : typeof value === 'boolean');
+        },
         victory: {
             headline: 'CONGRATULATIONS!',
             subhead: 'You have saved the galaxy!',

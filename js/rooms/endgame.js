@@ -3,6 +3,11 @@
 // ============================================================
 
 StarSweeper.defineRooms((engine) => {
+    const describeSearchedFreighter = (e) => e.showMessage(!e.getFlag('pipz_gave_items')
+        ? 'You have searched the wreck, but Pipz may know what survived in the emergency locker. Ask her before writing the place off.'
+        : !e.getFlag('got_manifest')
+            ? 'Pipz has handed over the useful supplies. The cargo manifest is still on the ground outside.'
+            : 'You and Pipz have recovered the useful supplies and the cargo manifest. The rest is wreckage.');
     // ========== ROOM 12: DOCKING BAY (Kerona Starport) ==========
     engine.registerRoom({
         id: 'docking_bay',
@@ -262,7 +267,7 @@ StarSweeper.defineRooms((engine) => {
                         e.addScore(3);
                         e.showMessage('You pick your way carefully through the hull breach into the freighter\'s wrecked interior. The emergency lighting still flickers dimly.');
                     } else {
-                        e.showMessage('You\'ve already been inside. Everything useful has been extracted, apart from the cargo manifest.');
+                        describeSearchedFreighter(e);
                     }
                 }
             },
@@ -277,7 +282,7 @@ StarSweeper.defineRooms((engine) => {
                         e.addScore(3);
                         e.showMessage('You squeeze through the breach. Inside the wreck it\'s dark and smells of fuel. You can see a flickering nav console deeper in — and something else moving in the shadows...');
                     } else {
-                        e.showMessage('You\'ve scoped it out. Nothing left in there except the manifest on the ground outside.');
+                        describeSearchedFreighter(e);
                     }
                 }
             },
@@ -553,7 +558,9 @@ StarSweeper.defineRooms((engine) => {
                 name: 'Cell Control Panel',
                 x: 148, y: 238, w: 38, h: 64,
                 description: 'The magnetic lock control panel for the left cell block.',
-                look: (e) => e.showMessage('A cell control terminal. The lock status indicator glows red. It requires authorised clearance — probably a magnetic badge or security override.'),
+                look: (e) => e.showMessage(e.getFlag('brig_cells_open')
+                    ? 'The cell terminal reports that every lock has been released. For once, the paperwork agrees with reality.'
+                    : 'A cell control terminal. The lock status indicator glows red. It requires authorised clearance - probably a magnetic badge or security override.'),
                 use: (e) => {
                     if (e.getFlag('brig_cells_open')) {
                         e.showMessage('The cells are already unlocked.');
@@ -622,6 +629,10 @@ StarSweeper.defineRooms((engine) => {
         name: 'Draknoid Flagship',
         description: 'You\'ve infiltrated the Draknoid flagship. A massive chamber houses the stolen Quantum Drive prototype, protected by a shimmering force field. A Draknoid guard stands watch.',
         onEnter: (e) => {
+            if (e.getFlag('guard_defeated') && !Object.hasOwn(e.flags, 'guard_shoot_elapsed')) {
+                e.setFlag('guard_shoot_elapsed', 7500);
+                e.setFlag('guard_anim_done');
+            }
             e.sound.startAmbient('draknoid_ship');
             // Sierra pseudo-3D: deck plate begins at y=280 under the platform.
             e.setDepthScaling(286, 380, 0.72, 1.05);
@@ -642,16 +653,19 @@ StarSweeper.defineRooms((engine) => {
                 eng.showMessage('The corridor leads deeper into the ship — swarming with Draknoids. Going that way alone would be suicide.');
             });
         },
-        onUpdate: (e) => {
+        onUpdate: (e, dt) => {
             if (e.getFlag('flew_unarmed') && !e.getFlag('unarmed_arrival_notice')) {
                 e.setFlag('unarmed_arrival_notice');
                 e.showMessage('You arrive at the Draknoid flagship without a weapon. The only thing aboard scarier than a Draknoid is a Draknoid who cannot believe what he is seeing.');
             }
             // Set guard_anim_done flag once the 7.5s defeat animation finishes
-            const shootStart = e.getFlag('guard_shoot_start');
-            if (shootStart && !e.getFlag('guard_anim_done') && e.animTimer - shootStart >= 7500) {
-                e.setFlag('guard_anim_done');
-                e.showMessage('The guard collapses in a heap of sparking armor. The path to the console is clear!');
+            if (e.getFlag('guard_defeated') && !e.getFlag('guard_anim_done')) {
+                const elapsed = Math.min(7500, e.getCounter('guard_shoot_elapsed') + dt);
+                e.setFlag('guard_shoot_elapsed', elapsed);
+                if (elapsed >= 7500) {
+                    e.setFlag('guard_anim_done');
+                    e.showMessage('The guard collapses in a heap of sparking armor. The path to the console is clear!');
+                }
             }
         },
         draw: (ctx, w, h, eng) => {
@@ -774,8 +788,8 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillRect(520, 220, 20, 10);
 
             // Draknoid Guard - with in-room Monty Python style defeat animation
-            const guardShootStart = eng.getFlag('guard_shoot_start');
-            const guardT = guardShootStart ? eng.animTimer - guardShootStart : -1;
+            const guardT = eng.getFlag('guard_defeated')
+                ? (eng.getFlag('guard_anim_done') ? 7500 : eng.getCounter('guard_shoot_elapsed')) : -1;
             const guardAnimActive = guardT >= 0 && guardT < 7500;
             const gx = 120; // guard center x
 
@@ -1408,7 +1422,7 @@ StarSweeper.defineRooms((engine) => {
                         engine.sound.laser();
                         e.showMessage('You quick-draw the Pulsar Ray and fire! ZZAP! Direct hit to the chest armor! Wait... is his arm supposed to do that?');
                         e.setFlag('guard_defeated');
-                        e.setFlag('guard_shoot_start', engine.animTimer);
+                        e.setFlag('guard_shoot_elapsed', 0);
                         e.setFlag('guard_shoot_px', e.playerX);
                         e.addScore(25);
                     } else if (e.getFlag('guard_defeated')) {
@@ -1422,7 +1436,7 @@ StarSweeper.defineRooms((engine) => {
                         engine.sound.laser();
                         e.showMessage('You quick-draw the Pulsar Ray and fire! ZZAP! Direct hit! The guard looks down at the smoking hole in his armor, then back at you. This should be entertaining...');
                         e.setFlag('guard_defeated');
-                        e.setFlag('guard_shoot_start', engine.animTimer);
+                        e.setFlag('guard_shoot_elapsed', 0);
                         e.setFlag('guard_shoot_px', e.playerX);
                         e.addScore(25);
                     } else if (e.getFlag('guard_defeated')) {
@@ -1439,7 +1453,9 @@ StarSweeper.defineRooms((engine) => {
                     if (!e.getFlag('guard_defeated')) {
                         e.showMessage('You can\'t get a good look with that guard pointing a gun at you.');
                     } else if (e.getFlag('field_down')) {
-                        e.showMessage('The console shows "FORCE FIELD OFFLINE". The data cartridge is still plugged in.');
+                        e.showMessage(e.getFlag('field_bypassed_without_cartridge')
+                            ? 'The console shows "FORCE FIELD OFFLINE". Your improvised freight record and detention signal are still fooling it. Best not to ask for a receipt.'
+                            : 'The console shows "FORCE FIELD OFFLINE". The data cartridge is still plugged in.');
                     } else {
                         e.showMessage('A Draknoid console. FORCE FIELD: ACTIVE. DATA PORT: READY. It wants technical specs, not moral support.');
                     }

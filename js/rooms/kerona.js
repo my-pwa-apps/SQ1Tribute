@@ -332,7 +332,9 @@ StarSweeper.defineRooms((engine) => {
                         e.addScore(3);
                         e.showMessage('You pry the medkit free of the wreckage. The seal is cracked but the contents look intact. Past-you, who forgot to grab one in the pod bay, owes present-you a drink.');
                     } else {
-                        e.showMessage('The pod is completely wrecked. Nothing else salvageable remains.');
+                        e.showMessage(!e.hasItem('survival_kit') && !e.getFlag('used_kit')
+                            ? 'No medkit remains, but the crash locker may still hold emergency water. Try opening it.'
+                            : 'The pod is completely wrecked. Nothing else salvageable remains.');
                     }
                 },
                 use: (e) => {
@@ -352,7 +354,9 @@ StarSweeper.defineRooms((engine) => {
                 look: (e) => e.showMessage('A cluster of large rocks to the north. There seems to be a dark opening between them — a cave, perhaps? Shelter from the suns would be very welcome.'),
                 onExit: (e) => {
                     if (e.hasItem('survival_kit') || e.getFlag('used_kit')) {
-                        e.showMessage('You trek across the scorching sand toward the rocks. The survival kit\'s water tablets keep you hydrated enough to make it...');
+                        e.showMessage(e.hasItem('survival_kit')
+                            ? 'You trek across the scorching sand toward the rocks. The survival kit\'s water tablets keep you hydrated enough to make it...'
+                            : 'You trek toward the rocks with the pod\'s emergency water ration and foil sunshade. Undignified, but considerably better than baking.');
                         e.setFlag('used_kit');
                         e.goToRoom('cave', 320, 310);
                     } else {

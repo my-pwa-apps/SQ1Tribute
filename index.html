@@ -120,6 +120,40 @@
             height: 1px;
             overflow: hidden;
         }
+        #dialog-accessibility:focus-within {
+            left: 12px;
+            right: 12px;
+            bottom: 12px;
+            width: auto;
+            max-width: 640px;
+            height: auto;
+            max-height: 50vh;
+            margin: 0 auto;
+            padding: 8px;
+            overflow: auto;
+            z-index: 900;
+            background: #000088;
+            border: 2px solid #FFFFFF;
+        }
+        #dialog-accessibility-options {
+            display: grid;
+            gap: 6px;
+        }
+        #dialog-accessibility-options button {
+            min-height: 44px;
+            padding: 8px;
+            border: 1px solid #AAAAAA;
+            background: #000066;
+            color: #FFFFFF;
+            font: bold 15px 'Courier New', monospace;
+            text-align: left;
+            overflow-wrap: anywhere;
+            cursor: pointer;
+        }
+        button:focus-visible, input:focus-visible {
+            outline: 2px solid #FFFF55;
+            outline-offset: 2px;
+        }
         #action-bar {
             display: flex;
             gap: 2px;
@@ -240,6 +274,7 @@
         }
         #save-load-bar {
             display: flex;
+            flex-wrap: wrap;
             gap: 6px;
             padding: 5px 10px;
             background: linear-gradient(to right, #000066, #0000AA);
@@ -278,7 +313,11 @@
             background: linear-gradient(to bottom, #0000AA, #000066);
             border: 2px solid #5555FF;
             padding: 20px 28px;
-            min-width: 360px;
+            width: 440px;
+            min-width: 0;
+            max-width: calc(100vw - 24px);
+            max-height: calc(100dvh - 24px);
+            overflow-y: auto;
             box-shadow: 0 0 40px rgba(0,0,0,0.8);
             border-radius: 4px;
         }
@@ -299,13 +338,24 @@
         .slot-row:last-child { border-bottom: none; }
         .slot-info {
             flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
             font-size: 12px;
             color: #AAAAAA;
         }
         .slot-info .slot-name { color: #FFFFFF; font-weight: bold; }
-        .slot-info .slot-detail { color: #5555FF; font-size: 10px; }
+        .slot-info .slot-detail { color: #AAAAFF; font-size: 12px; }
+        .slot-confirm {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            max-width: 150px;
+        }
+        .slot-confirm span { flex-basis: 100%; color: #FFFFFF; font-size: 12px; }
+        .slot-action:disabled { opacity: 0.4; cursor: default; transform: none; }
         .slot-action {
             padding: 5px 12px;
+            min-height: 44px;
             background: #000088;
             border: 1px solid #5555FF;
             border-radius: 2px;
@@ -322,6 +372,7 @@
         .slot-action.delete:hover { background: #AA0000; }
         #save-modal-close {
             display: block;
+            min-height: 44px;
             margin: 16px auto 0;
             padding: 8px 24px;
             background: #000088;
@@ -474,6 +525,10 @@
                 display: block;
             }
         }
+        @media (prefers-reduced-motion: reduce) {
+            button, input { transition: none !important; }
+            button:hover, button:active { transform: none !important; }
+        }
     </style>
 </head>
 <body class="classic-mode title-screen">
@@ -515,7 +570,7 @@
             <button class="dpad-btn" id="dpad-down" aria-label="Down">&#9660;</button>
             <button class="dpad-btn" id="dpad-right" aria-label="Right">&#9654;</button>
         </div>
-        <div id="message-area" aria-live="polite">
+        <div id="message-area">
             <p id="message-text">Choose Classic Parser or Enhanced Click to begin.</p>
         </div>
     </main>

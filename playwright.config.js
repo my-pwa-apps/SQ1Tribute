@@ -18,6 +18,8 @@ module.exports = defineConfig({
     },
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        { name: 'mobile-chromium', use: { ...devices['Pixel 5'] } }
+        { name: 'mobile-chromium', use: { ...devices['Pixel 5'] } },
+        { name: 'firefox', testIgnore: '**/visual.spec.js', use: { ...devices['Desktop Firefox'] } },
+        { name: 'webkit', testIgnore: '**/visual.spec.js', use: { ...devices['Desktop Safari'] } }
     ]
 });

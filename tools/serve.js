@@ -2,7 +2,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 
-const root = path.resolve(__dirname, '..');
+const root = process.argv[3] ? path.resolve(process.argv[3]) : path.resolve(__dirname, '..');
 const port = Number(process.argv[2] || process.env.PORT || 8080);
 const securityHeaders = Object.fromEntries(
     fs.readFileSync(path.join(root, '_headers'), 'utf8')
@@ -65,6 +65,6 @@ http.createServer((request, response) => {
     const delay = Math.min(10000, Math.max(0, Number(requestUrl.searchParams.get('delay')) || 0));
     if (delay) setTimeout(sendFile, delay);
     else sendFile();
-}).listen(port, '127.0.0.1', () => {
-    console.log(`Star Sweeper development server: http://127.0.0.1:${port}`);
+}).listen(port, '127.0.0.1', function () {
+    console.log(`Star Sweeper development server: http://127.0.0.1:${this.address().port}`);
 });

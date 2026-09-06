@@ -1,6 +1,7 @@
 // Register the offline cache from an external script so the page CSP can stay strict.
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
+        const hadController = !!navigator.serviceWorker.controller;
         navigator.serviceWorker.register('serviceworker.js').then((reg) => {
             if (reg.waiting) {
                 showUpdateBanner(reg);
@@ -10,7 +11,7 @@ if ('serviceWorker' in navigator) {
                 const newWorker = reg.installing;
                 if (!newWorker) return;
                 newWorker.addEventListener('statechange', () => {
-                    if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    if (newWorker.state === 'installed' && hadController) {
                         showUpdateBanner(reg);
                     }
                 });

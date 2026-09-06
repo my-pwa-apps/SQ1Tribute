@@ -102,7 +102,7 @@ const collectFlags = (fn) => new Set(
     [...flagSources.matchAll(new RegExp(`${fn}\\(['"]([^'"]+)['"]`, 'g'))].map((m) => m[1])
 );
 const written = collectFlags('setFlag');
-const read_ = collectFlags('getFlag');
+const read_ = new Set([...collectFlags('getFlag'), ...collectFlags('getCounter')]);
 for (const flag of read_) {
     if (!written.has(flag)) fail(`Flag is read but never set (typo or dead gate): ${flag}`);
 }

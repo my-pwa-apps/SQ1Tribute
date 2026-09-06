@@ -21,6 +21,10 @@ class VRSystem {
         this.engine = engine;
         this.supported = false;
         this.session = null;
+        this.starting = false;
+        this.destroyed = false;
+        this.sessionGeneration = 0;
+        this.endingSessions = new WeakMap();
         this.renderer = null;
         this.scene = null;
         this.camera = null;
@@ -67,7 +71,9 @@ class VRSystem {
     async _checkSupport() {
         if (!navigator.xr) return;
         try {
-            this.supported = await navigator.xr.isSessionSupported('immersive-vr');
+            const supported = await navigator.xr.isSessionSupported('immersive-vr');
+            if (this.destroyed) return;
+            this.supported = supported;
             if (this.supported) this._addLaunchButton();
         } catch (error) {
             console.warn('WebXR capability check failed:', error);
@@ -75,7 +81,7 @@ class VRSystem {
     }
 
     _addLaunchButton() {
-        if (document.getElementById('btn-vr')) return;
+        if (this.destroyed || document.getElementById('btn-vr')) return;
         const button = document.createElement('button');
         button.id = 'btn-vr';
         button.className = 'save-btn vr-launch-btn';
@@ -195,21 +201,33 @@ class VRSystem {
     }
 
     async enter() {
-        if (!this.supported || this.session) return;
-        if (!this._initScene()) {
-            this.engine.showMessage('VR could not start because WebGL is unavailable.');
-            return;
-        }
-
+        if (this.destroyed || this.starting || !this.supported || this.session) return;
+        this.starting = true;
+        const generation = ++this.sessionGeneration;
+        let session = null;
         try {
-            const session = await navigator.xr.requestSession('immersive-vr', {
+            if (!this._initScene()) throw new Error('WebGL is unavailable.');
+            session = await navigator.xr.requestSession('immersive-vr', {
                 requiredFeatures: ['local-floor'],
                 optionalFeatures: ['bounded-floor', 'hand-tracking']
             });
+            if (this.destroyed || generation !== this.sessionGeneration) {
+                await this._endSession(session);
+                return;
+            }
             this.session = session;
-            session.addEventListener('end', () => this._onSessionEnd(), { once: true });
+            session.addEventListener('end', () => this._onSessionEnd(session), { once: true });
             await this.renderer.xr.setSession(session);
-            this.baseReferenceSpace = await session.requestReferenceSpace('local-floor');
+            if (this.destroyed || generation !== this.sessionGeneration) {
+                await this._endSession(session);
+                return;
+            }
+            const referenceSpace = await session.requestReferenceSpace('local-floor');
+            if (this.destroyed || generation !== this.sessionGeneration) {
+                await this._endSession(session);
+                return;
+            }
+            this.baseReferenceSpace = referenceSpace;
             this.renderer.xr.setReferenceSpace(this.baseReferenceSpace);
 
             this._activateFirstPersonState();
@@ -218,24 +236,40 @@ class VRSystem {
             this.engine.showMessage('You are Wilkins. Left stick walks. Trigger acts. Grip changes action. B looks.');
             this.renderer.setAnimationLoop((timestamp, frame) => this._frame(timestamp, frame));
         } catch (error) {
-            console.error('Unable to enter immersive VR:', error);
-            this.engine.showMessage('VR session failed: ' + error.message);
-            this.session = null;
+            if (session) await this._endSession(session);
+            if (!this.destroyed) {
+                console.error('Unable to enter immersive VR:', error);
+                this.engine.showMessage('VR session failed: ' + error.message);
+            }
+        } finally {
+            this.starting = false;
         }
+    }
+
+    _endSession(session) {
+        if (!this.endingSessions.has(session)) {
+            const ending = Promise.resolve().then(() => session.end()).catch((error) => {
+                console.warn('VR session did not close cleanly:', error);
+            }).finally(() => this._onSessionEnd(session));
+            this.endingSessions.set(session, ending);
+        }
+        return this.endingSessions.get(session);
     }
 
     async exit() {
-        if (!this.session) return;
-        try {
-            await this.session.end();
-        } catch (error) {
-            console.warn('VR session did not close cleanly:', error);
-            this._onSessionEnd();
-        }
+        this.sessionGeneration++;
+        if (this.session) await this._endSession(this.session);
     }
 
     destroy() {
-        if (this.session) this.session.end().catch(() => this._onSessionEnd());
+        if (this.destroyed) return;
+        this.destroyed = true;
+        this.sessionGeneration++;
+        if (this.session) {
+            this._endSession(this.session);
+            this._onSessionEnd(this.session);
+        }
+        this._restoreDesktopState();
         const button = document.getElementById('btn-vr');
         if (button) button.remove();
         this._disposeScene();
@@ -265,14 +299,16 @@ class VRSystem {
         this.hotspotMarkers = [];
     }
 
-    _onSessionEnd() {
+    _onSessionEnd(session = this.session) {
+        if (!session || this.session !== session) return;
+        this.sessionGeneration++;
         if (this.renderer) this.renderer.setAnimationLoop(null);
         this._clearMovementKeys();
         this.session = null;
         this.baseReferenceSpace = null;
         this._restoreDesktopState();
         this._setButtonState(false);
-        this.engine.render();
+        if (!this.destroyed) this.engine.render();
     }
 
     _activateFirstPersonState() {
@@ -291,10 +327,10 @@ class VRSystem {
         if (this.originalCanvas) {
             this.engine.canvas = this.originalCanvas;
             this.engine.ctx = this.originalContext;
+            this.engine.playerVisible = this.originalPlayerVisible;
         }
         this.engine.vrActive = false;
         this.engine.immersiveView = false;
-        this.engine.playerVisible = this.originalPlayerVisible;
         this.originalCanvas = null;
         this.originalContext = null;
     }

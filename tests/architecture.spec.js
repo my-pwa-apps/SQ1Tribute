@@ -4,6 +4,38 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 
+test('update notices distinguish first installation from an existing controlled release', async () => {
+    for (const hadController of [false, true]) {
+        const callbacks = {};
+        let notices = 0;
+        const worker = {
+            state: 'installing',
+            addEventListener: (name, handler) => { callbacks[name] = handler; }
+        };
+        const registration = {
+            installing: worker,
+            addEventListener: (name, handler) => { callbacks[name] = handler; }
+        };
+        const serviceWorker = {
+            controller: hadController ? {} : null,
+            register: async () => registration
+        };
+        const context = {
+            navigator: { serviceWorker },
+            window: { addEventListener: (name, handler) => { callbacks[name] = handler; } },
+            console
+        };
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/register-sw.js'), 'utf8'), context);
+        context.showUpdateBanner = () => { notices++; };
+        await callbacks.load();
+        callbacks.updatefound();
+        serviceWorker.controller = worker;
+        worker.state = 'installed';
+        callbacks.statechange();
+        expect(notices).toBe(hadController ? 1 : 0);
+    }
+});
+
 test('content validator rejects an unreachable score contract', () => {
     const result = spawnSync(process.execPath, ['-e',
         'require("./js/content.js").game.maxScore = 1000000; require("./tools/validate_content.js");'

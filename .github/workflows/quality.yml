@@ -29,17 +29,14 @@ jobs:
         id: pw-cache
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+          key: playwright-all-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
       - if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
       - if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: npx playwright install-deps chromium firefox webkit
 
-      # Visual baselines are captured on Windows and are platform-specific
-      # (Chromium renders text differently on Linux), so CI runs the
-      # platform-independent functional suite. Run `npm run test:visual`
-      # locally before release.
+      # Functional coverage runs on Linux; the visual job uses Windows baselines.
       - run: npm run check:ci
 
       - name: Service worker cache version
@@ -58,4 +55,29 @@ jobs:
             test-results/
             playwright-report/
           retention-days: 7
+          if-no-files-found: ignore
+
+      - run: npm run build:release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: star-sweeper-runtime
+          path: dist/
+          if-no-files-found: error
+
+  visual:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:visual
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visual-failure-output
+          path: test-results/
           if-no-files-found: ignore
