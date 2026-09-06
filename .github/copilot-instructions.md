@@ -55,6 +55,19 @@ engine.playCutscene({ duration, draw(ctx, w, h, progress, elapsed), onEnd(), ski
 ```
 Sets `playerVisible = false` during playback. Skippable via click/Space/Escape/Enter. The `onEnd` callback typically calls `engine.goToRoom()`.
 
+### Blocking Sequences (AGS-style)
+```js
+engine.runSequence([
+    { walk: [420, 340] },        // blocking walk
+    'The hatch hisses open.',    // text window, waits for dismissal
+    600,                         // wait 600ms
+    (eng) => eng.setFlag('hatch_open')
+], { skippable: true, onEnd });
+```
+Use this instead of chaining `playCutscene` calls for in-room scripted beats. Player
+input is locked while a sequence runs; Escape skips it and still applies every
+remaining step's side effects (flags, facing, final walk position).
+
 ### Sierra Pseudo-3D Scene Design (REQUIRED for all rooms)
 Every room **must** use Sierra-style pseudo-3D perspective. This is non-negotiable and defines the visual identity of the game:
 

@@ -1,4 +1,72 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { spawnSync } = require('node:child_process');
+
+test('content validator rejects an unreachable score contract', () => {
+    const result = spawnSync(process.execPath, ['-e',
+        'require("./js/content.js").game.maxScore = 1000000; require("./tools/validate_content.js");'
+    ], { cwd: path.join(__dirname, '..'), encoding: 'utf8' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('advertises unreachable points');
+});
+
+test('service worker retains cache writes for navigation and assets', async () => {
+    for (const pathname of ['/index.html', '/js/engine.js']) {
+        const handlers = {};
+        const lifetime = [];
+        let response;
+        let written = false;
+        const networkResponse = { status: 200, type: 'basic', clone: () => 'cached body' };
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../serviceworker.js'), 'utf8'), {
+            self: {
+                location: { origin: 'https://game.example' },
+                addEventListener: (name, handler) => { handlers[name] = handler; }
+            },
+            caches: {
+                match: async () => null,
+                open: async () => ({ put: async () => { written = true; } })
+            },
+            fetch: async () => networkResponse,
+            URL, Response, AbortController, setTimeout, clearTimeout
+        });
+        handlers.fetch({
+            request: { method: 'GET', url: `https://game.example${pathname}` },
+            respondWith: (pending) => { response = pending; },
+            waitUntil: (pending) => lifetime.push(pending)
+        });
+        expect(await response).toBe(networkResponse);
+        expect(lifetime).toHaveLength(1);
+        await Promise.all(lifetime);
+        expect(written).toBe(true);
+    }
+});
+
+test('service worker recovers cached navigation on server errors', async () => {
+    for (const status of [500, 503]) {
+        const handlers = {};
+        let response;
+        const context = {
+            self: {
+                location: { origin: 'https://game.example' },
+                addEventListener: (name, handler) => { handlers[name] = handler; }
+            },
+            caches: { match: async () => new Response('cached game') },
+            fetch: async () => new Response('server unavailable', { status }),
+            URL, Response, AbortController, setTimeout, clearTimeout
+        };
+        vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../serviceworker.js'), 'utf8'), context);
+        handlers.fetch({
+            request: { method: 'GET', url: 'https://game.example/index.html' },
+            respondWith: (pending) => { response = pending; },
+            waitUntil() {}
+        });
+        const result = await response;
+        expect(result.status, `HTTP ${status}`).toBe(200);
+        expect(await result.text()).toBe('cached game');
+    }
+});
 
 // The game has no bundler, so its module boundaries are enforced by load order
 // and a registry rather than by imports. These tests assert the contract holds

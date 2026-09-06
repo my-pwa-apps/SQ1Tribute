@@ -131,6 +131,218 @@ test('game starts, announces narration, and saves a validated slot', async ({ pa
     expect(save.flags.alarm_active).toBe(true);
 });
 
+test('scripted actions cannot overwrite saves or open the save modal', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    for (const kind of ['sequence', 'cutscene', 'dialog']) {
+        const result = await page.evaluate((actionKind) => {
+            const engine = window.engine;
+            engine.saveGame(0);
+            const original = localStorage.getItem(engine.getSaveKey(0));
+            if (actionKind === 'sequence') engine.runSequence([60000]);
+            else if (actionKind === 'dialog') engine.startDialog('bartender');
+            else engine.playCutscene({ duration: 60000, draw() {}, onEnd() {} });
+            engine.setFlag('unfinished_script', actionKind);
+            engine.saveGame(0);
+            const unchanged = localStorage.getItem(engine.getSaveKey(0)) === original;
+            engine.openSaveModal('save');
+            const modalOpen = engine.dom.saveModal.classList.contains('open');
+            engine.closeSaveModal();
+            if (actionKind === 'sequence') engine.skipSequence();
+            else if (actionKind === 'dialog') engine.clearRoomState();
+            else engine.skipCutscene();
+            return { unchanged, modalOpen };
+        }, kind);
+        expect(result, kind).toEqual({ unchanged: true, modalOpen: false });
+    }
+});
+
+test('one-shot dialog choices belong to the saved run and reset on restart', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    const result = await page.evaluate(() => {
+        const engine = window.engine;
+        engine.registerDialog({
+            id: 'lifecycle_test', startTopic: 'greeting',
+            topics: [{ id: 'greeting', options: [
+                { text: 'Only once', once: true, endDialog: true },
+                { text: 'Goodbye', endDialog: true }
+            ] }]
+        });
+        const offered = () => {
+            engine.startDialog('lifecycle_test');
+            const visible = engine.activeDialog.visibleOptions.some((option) => option.text.includes('Only once'));
+            engine.clearRoomState();
+            return visible;
+        };
+        engine.saveGame(0);
+        engine.startDialog('lifecycle_test');
+        engine.selectDialogOption(0);
+        engine.saveGame(1);
+        engine.restart();
+        const afterRestart = offered();
+        engine.loadGame(1);
+        const afterChosenSave = offered();
+        engine.loadGame(0);
+        const afterEarlierSave = offered();
+        const legacy = engine.getSaveData();
+        delete legacy.dialogChoices;
+        engine.dialogs.lifecycle_test.chosenOptions.greeting_0 = true;
+        localStorage.setItem(engine.getSaveKey(2), JSON.stringify(legacy));
+        engine.loadGame(2);
+        return { afterRestart, afterChosenSave, afterEarlierSave, afterLegacySave: offered() };
+    });
+    expect(result).toEqual({
+        afterRestart: true, afterChosenSave: false, afterEarlierSave: true, afterLegacySave: true
+    });
+});
+
+test('walking speed is independent of display refresh rate', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    const distances = await page.evaluate(() => {
+        const engine = window.engine;
+        engine._loopRunning = false;
+        return ['keyboard', 'target'].map((mode) => [30, 60, 120].map((rate) => {
+            engine.goToRoom('broom_closet', 100, 350);
+            engine.clearRoomState();
+            engine.depthScaling = null;
+            engine.keysDown = mode === 'keyboard' ? { ArrowRight: true } : {};
+            engine.playerWalking = mode === 'target';
+            engine.playerTargetX = mode === 'target' ? 600 : null;
+            engine.playerTargetY = null;
+            for (let frame = 0; frame < rate / 2; frame++) engine.update(1000 / rate);
+            return engine.playerX - 100;
+        }));
+    });
+    for (const movement of distances) {
+        expect(movement[0]).toBeGreaterThan(0);
+        expect(movement[0]).toBeCloseTo(movement[1], 5);
+        expect(movement[2]).toBeCloseTo(movement[1], 5);
+    }
+});
+
+test('save modal owns Escape and Enter while narration or dialog is behind it', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    await page.evaluate(() => {
+        window.engine.showTextWindow('Keep this narration.');
+        window.engine.openSaveModal('load');
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#save-modal')).not.toHaveClass(/open/);
+    expect(await page.evaluate(() => !!window.engine.textWindow)).toBe(true);
+    await page.evaluate(() => {
+        window.engine.startDialog('bartender');
+        window.engine._advanceDialog();
+        window.engine.openSaveModal('load');
+    });
+    await page.locator('#save-modal-close').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#save-modal')).not.toHaveClass(/open/);
+    expect(await page.evaluate(() => window.engine.activeDialog.phase)).toBe('options');
+});
+
+test('save refusal preserves Classic sequence narration', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page, 'c');
+    const unchanged = await page.evaluate(() => {
+        const engine = window.engine;
+        engine.runSequence(['Scripted narration.']);
+        const narration = engine.textWindow;
+        engine.saveGame(0);
+        return engine.textWindow === narration;
+    });
+    expect(unchanged).toBe(true);
+});
+
+test('AGAIN repeats the previous parser command without repeating itself', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page, 'c');
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await runClassicCommand(page, 'LOOK SHELVES');
+    const description = await page.evaluate(() => window.engine.message);
+    await runClassicCommand(page, 'AGAIN');
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => window.engine.message)).toBe(description);
+    expect(await page.evaluate(() => window.engine.lastCommand)).toBe('LOOK SHELVES');
+    await runClassicCommand(page, 'AGAIN');
+    await page.evaluate(() => {
+        window.engine.dom.touchParserInput.value = 'again';
+        window.engine.dom.touchParser.requestSubmit();
+    });
+    expect(await page.evaluate(() => window.engine.lastCommand)).toBe('LOOK SHELVES');
+    expect(await page.evaluate(() => window.engine.message)).toBe(description);
+    await page.evaluate(() => {
+        window.engine.lastCommand = '';
+        window.engine.executeParserCommand('again');
+    });
+    expect(await page.evaluate(() => window.engine.message)).toContain('not entered a command');
+    expect(errors).toEqual([]);
+});
+
+test('text reading speed is a cycled, persisted player setting', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    const btn = page.locator('#btn-text-speed');
+
+    await page.evaluate(() => window.engine.setTextSpeed('normal', true));
+    await expect(btn).toHaveText('Text: NORMAL');
+
+    await page.keyboard.press('F8');
+    await expect(btn).toHaveText('Text: FAST');
+    expect(await page.evaluate(() => window.engine.textRevealSpeed)).toBe(110);
+
+    await page.keyboard.press('F8');
+    await expect(btn).toHaveText('Text: INSTANT');
+    expect(await page.evaluate(() => window.engine.textRevealEnabled)).toBe(false);
+    expect(await page.evaluate(() => localStorage.getItem('starsweeper_text_speed'))).toBe('instant');
+
+    await page.reload();
+    await page.waitForFunction(() => !!window.engine, null, { timeout: 10000 });
+    expect(await page.evaluate(() => window.engine.textSpeed)).toBe('instant');
+});
+
+test('blocking sequences lock input and skip to a consistent end state', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+
+    await page.evaluate(() => {
+        window.engine.runSequence([
+            { wait: 5000 },
+            { walk: [420, 340] },
+            (eng) => eng.setFlag('sequence_test_done')
+        ]);
+    });
+
+    // Player input must not steer the ego or fire verbs while a sequence runs.
+    await page.evaluate(() => window.engine.handleCanvasActivate(60, 360));
+    expect(await page.evaluate(() => window.engine.playerTargetX)).toBeNull();
+    expect(await page.evaluate(() => !!window.engine.getFlag('sequence_test_done'))).toBe(false);
+
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.engine.sequence, null, { timeout: 5000 });
+    const skipped = await page.evaluate(() => ({
+        x: window.engine.playerX,
+        done: !!window.engine.getFlag('sequence_test_done'),
+        walking: window.engine.playerWalking
+    }));
+    expect(skipped.x).toBe(420);
+    expect(skipped.done).toBe(true);
+    expect(skipped.walking).toBe(false);
+
+    // Unskipped sequences finish on their own and hand control back.
+    await page.evaluate(() => {
+        window.engine.runSequence([120, (eng) => eng.setFlag('sequence_test_ran')]);
+    });
+    await page.waitForFunction(
+        () => !window.engine.sequence && window.engine.getFlag('sequence_test_ran'),
+        null,
+        { timeout: 5000 }
+    );
+});
+
 test('walking out of the closet does not bounce the player straight back in', async ({ page }) => {
     await clearState(page);
     await finishIntro(page);
@@ -559,6 +771,61 @@ test('classic rendering performs no full-canvas pixel readbacks', async ({ page 
     await expect.poll(() => page.evaluate(() => globalThis.__imageReads)).toBe(0);
 });
 
+test('flagship retreat depends on recoverable supplies, not optional completion', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    const cases = [
+        { items: ['pulsar_ray', 'cartridge'], retreat: false },
+        { items: ['pulsar_ray', 'cargo_manifest', 'frequency_chip', 'prisoner_badge'], retreat: false },
+        { items: ['pulsar_ray', 'cargo_manifest', 'frequency_chip', 'plasma_cutter'], retreat: false },
+        { items: ['pulsar_ray', 'frequency_chip', 'prisoner_badge'], retreat: true },
+        { items: ['pulsar_ray', 'cargo_manifest', 'prisoner_badge'], retreat: true },
+        { items: ['pulsar_ray', 'cargo_manifest', 'frequency_chip'], retreat: true },
+        { items: ['pulsar_ray', 'cargo_manifest', 'frequency_chip'], flags: { rescued_prisoners: true }, retreat: false },
+        { items: ['pulsar_ray'], flags: { field_down: true }, retreat: false }
+    ];
+    for (const entry of cases) {
+        await loadSave(page, lateGameSave(entry.items, entry.flags));
+        const retreat = await page.evaluate(() => {
+            const engine = window.engine;
+            engine.rooms.draknoid_ship.hotspots.find(hotspot => hotspot.name === 'Airlock').onExit(engine);
+            const departing = !!engine.cutscene;
+            if (departing) engine.skipCutscene();
+            return departing && engine.currentRoomId === 'outpost';
+        });
+        expect(retreat, JSON.stringify(entry)).toBe(entry.retreat);
+    }
+});
+
+test('a stale saved guard clock does not gate the final console', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    await loadSave(page, lateGameSave(['cartridge'], { guard_shoot_start: 3600000 }));
+    await page.evaluate(() => {
+        const engine = window.engine;
+        engine.rooms.draknoid_ship.hotspots.find(hotspot => hotspot.name === 'Console').use(engine);
+    });
+    expect(await page.evaluate(() => window.engine.getFlag('field_down'))).toBe(true);
+});
+
+test('desert hints prioritize survival and never recommend depleted pickups', async ({ page }) => {
+    await clearState(page);
+    await finishIntro(page);
+    const cases = [
+        { items: [], flags: {}, text: /emergency water/ },
+        { items: [], flags: { used_kit: true }, text: /spare medkit/ },
+        { items: ['survival_kit'], flags: { korvak_freed: true }, text: /cave to the north/ },
+        { items: [], flags: { used_kit: true, got_medkit_wreck: true }, text: /cave to the north/ },
+        { items: ['survival_kit', 'crystal'], flags: { korvak_freed: true, got_crystal: true }, text: /right buyer/ },
+        { items: ['survival_kit'], flags: { korvak_freed: true, got_crystal: true, scored_crystal_sale: true }, text: /tunnel back to the outpost/ }
+    ];
+    for (const entry of cases) {
+        const save = { ...lateGameSave(entry.items, entry.flags), currentRoomId: 'desert' };
+        await loadSave(page, save);
+        expect(await page.evaluate(() => window.engine.rooms.desert.hint(window.engine))).toMatch(entry.text);
+    }
+});
+
 test('primary cartridge route lowers the final force field', async ({ page }) => {
     await clearState(page);
     await finishIntro(page, 'c');
@@ -818,6 +1085,7 @@ test.describe('regression coverage for documented features', () => {
         await finishIntro(page);
         const cases = [
             'not json at all',
+            '{"version":1,"currentRoomId":"corridor","playerX":320,"playerY":330,"inventory":[],"score":1e400,"flags":{}}',
             JSON.stringify({ version: 1, currentRoomId: 'corridor' }),
             JSON.stringify({ version: 99, currentRoomId: 'corridor', playerX: 1, playerY: 1, inventory: [], score: 0, flags: {} }),
             JSON.stringify({ version: 1, currentRoomId: 'corridor', playerX: 'x', playerY: 1, inventory: [], score: 0, flags: {} }),

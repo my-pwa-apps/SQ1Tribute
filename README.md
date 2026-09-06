@@ -35,6 +35,7 @@ Then browse to http://127.0.0.1:8080 (the server binds the loopback address expl
 | `F7` | Load game |
 | `M` | Toggle sound |
 | `R` | Restart (after death) |
+| `F8` | Cycle text reading speed (Slow / Normal / Fast / Instant) |
 | `F10` | Toggle Classic parser / Enhanced point-and-click UI |
 
 Classic mode is the desktop default: try commands like `LOOK`, `GET MOP`, `DRINK PUDDLE`, `USE KEYCARD ON DOOR`, `TALK TO PILOT`, `INVENTORY`, `SAVE`, and `RESTORE`. Touch-first devices default to Enhanced mode. If Classic is selected on touch hardware, the on-screen parser, D-pad, and save controls remain available. In Enhanced mode, click an inventory item to select it, then click a hotspot to use them together.
@@ -60,6 +61,7 @@ From your broom closet you'll sneak through a burning ship, launch the last esca
 - Classic canvas-only parser interface, with optional enhanced point-and-click controls
 - Parser snark for wrong verbs, odd commands, and the traditional bad ideas players insist on trying
 - Object highlighting (`F2`, or the Objects button) so touch players can find hotspots without hover
+- Player-set text reading speed (`F8`, or the Text button), defaulting to Instant for reduced-motion users
 - Recoverable late-game workaround for players who ignored one important shipboard errand
 - Touch-friendly D-pad on small screens in Enhanced mode
 - First-person WebXR mode with head tracking, controller ray interaction, locomotion, and a head-relative Sierra HUD
@@ -135,7 +137,9 @@ any content module that is not loaded by the page or cached offline.
 
 The WebXR test mocks capability discovery and verifies first-person state, room/floor projection, locomotion mapping, desktop restoration, and a nonblank Three.js render. Browser automation cannot validate stereo comfort or physical controller ergonomics; complete the headset check below before release.
 
-Content metadata and items live in [js/content.js](js/content.js) so the validator can consume exact IDs without booting the UI. Room groups remain in [js/game.js](js/game.js); keep production content files below 400 KB and extract the next stable room group before crossing that threshold.
+Content metadata, items, and shared puzzle transactions live in [js/content.js](js/content.js). Room groups live in [js/rooms/](js/rooms/); [js/game.js](js/game.js) wires them together and defines dialogs and the intro. Aim for 800 lines per source module and split before 1,500 lines. Existing oversized modules are tracked in [BACKLOG.md](BACKLOG.md); preserve behavior and reviewed screenshots during extraction.
+
+Saves include completed conversation choices. Older saves without conversation history remain loadable and start with no recorded choices. Saving is unavailable during cutscenes, blocking sequences, and active conversations because pending script callbacks cannot be restored. Finish the scene or conversation before saving.
 
 ## Production Deployment
 

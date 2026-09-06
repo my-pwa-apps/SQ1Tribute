@@ -8,9 +8,11 @@ StarSweeper.defineRooms((engine) => {
         id: 'desert',
         transition: 'wipe',
         hint: (e) => {
-            if (!e.hasItem('medkit')) return 'The pod broke open on impact. Search the wreckage — the emergency kit may have spilled something useful.';
-            if (!e.hasItem('crystal')) return 'There is a cave to the north. Something valuable lives in it.';
-            return 'Head to the outpost. A xenon crystal is worth real buckazoids to the right buyer.';
+            if (!e.hasItem('survival_kit') && !e.getFlag('used_kit')) return 'Use the crashed pod. Its crash locker may still hold emergency water and shade.';
+            if (!e.hasItem('medkit') && !e.getFlag('got_medkit_wreck') && !e.getFlag('korvak_freed')) return 'The pod broke open on impact. Search the wreckage for a spare medkit.';
+            if (!e.getFlag('got_crystal')) return 'There is a cave to the north. Something valuable lives in it.';
+            if (e.hasItem('crystal')) return 'Head to the outpost. A xenon crystal is worth real buckazoids to the right buyer.';
+            return 'Follow the cave tunnel back to the outpost. The wreck and crystal deposit have nothing more you need.';
         },
         name: 'Desert Planet',
         description: 'Your pod crashlands on a scorching desert planet — Kerona, if the charts are right; Unnamed Sandtrap if you\'re being honest. Twin suns blaze overhead. The air is dry as dust. You need to find shelter — preferably before you become a skeleton with a mop.',

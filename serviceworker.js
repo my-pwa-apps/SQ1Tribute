@@ -1,6 +1,6 @@
 // Star Sweeper: A Space Adventure - Service Worker
 // BUMP VERSION on every code change to invalidate the cache.
-const VERSION = 'v1.0.109';
+const VERSION = 'v1.0.112';
 const CACHE_NAME = `starsweeper-${VERSION}`;
 
 const ASSETS = [
@@ -55,21 +55,22 @@ self.addEventListener('fetch', (event) => {
         (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'));
 
     event.respondWith(
-        (isAppShell ? networkFirst(req) : cacheFirst(req))
+        (isAppShell ? networkFirst(req, event) : cacheFirst(req, event))
     );
 });
 
 function cacheResponse(req, res) {
     if (!res || res.status !== 200 || res.type !== 'basic') return;
     const clone = res.clone();
-    caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+    return caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
 }
 
-function networkFirst(req) {
+function networkFirst(req, event) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000);
     return fetch(req, { signal: controller.signal }).then((res) => {
-        cacheResponse(req, res);
+        if (res.status >= 500) throw new Error('App shell server unavailable');
+        event.waitUntil(Promise.resolve(cacheResponse(req, res)));
         return res;
     }).catch(async () => {
         const cached = await caches.match(req) || await caches.match('./index.html');
@@ -80,11 +81,11 @@ function networkFirst(req) {
     }).finally(() => clearTimeout(timeout));
 }
 
-function cacheFirst(req) {
+function cacheFirst(req, event) {
     return caches.match(req).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
-            cacheResponse(req, res);
+            event.waitUntil(Promise.resolve(cacheResponse(req, res)));
             return res;
         }).catch(() => new Response('Asset unavailable offline.', {
             status: 504,

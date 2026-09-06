@@ -1619,14 +1619,17 @@ StarSweeper.defineRooms((engine) => {
                 get: (e) => e.showMessage('You can\'t "get" an airlock. That\'s not how airlocks work. That\'s not how any of this works.'),
                 talk: (e) => e.showMessage('"Please don\'t decompress," you whisper to the airlock. Given that you\'re on an enemy ship, this is a real concern.'),
                 onExit: (e) => {
-                    // The guard cannot be beaten without the Pulsar Ray and the
-                    // chamber is a dead end, so an unarmed arrival must be able to
-                    // retreat rather than becoming an unwinnable state.
-                    if (!e.getFlag('guard_defeated') && !e.hasItem('pulsar_ray')) {
+                    const unarmed = !e.getFlag('guard_defeated') && !e.hasItem('pulsar_ray');
+                    const missingWorkaround = !e.getFlag('field_down') && !e.hasItem('cartridge') &&
+                        (!e.hasItem('cargo_manifest') || !e.hasItem('frequency_chip') ||
+                            (!e.getFlag('rescued_prisoners') && !e.hasItem('prisoner_badge') && !e.hasItem('plasma_cutter')));
+                    if (unarmed || missingWorkaround) {
                         e.setFlag('flew_away', false);
                         e.setFlag('flew_unarmed', false);
                         e.setFlag('unarmed_arrival_notice', false);
-                        e.showMessage('Unarmed, that guard is an unsolvable problem and the corridor behind him is worse. You slip back through the airlock and fly to Kerona to buy something with a trigger.');
+                        e.showMessage(unarmed
+                            ? 'Unarmed, that guard is an unsolvable problem and the corridor behind him is worse. You slip back through the airlock and fly to Kerona to buy something with a trigger.'
+                            : 'The console needs records and a signal source you do not have. You take the shuttle back to Kerona. That wrecked freighter deserves another look.');
                         e.playCutscene({
                             duration: 4000,
                             draw: cutsceneShuttleFlight,

@@ -9,13 +9,13 @@ Open items only (resolved items from prior reviews are retained below for histor
 | Priority | Count |
 |---|---:|
 | Critical | 0 |
-| High | 1 |
-| Medium | 5 |
-| Low | 0 |
+| High | 2 |
+| Medium | 13 |
+| Low | 2 |
 
 See the dated sections at the end of this file for detail; the most recent is the
-Backlog Burn-Down of 2026-09-02. The single open High item requires physical VR
-hardware. Checkboxes in older sections were reconciled during that pass.
+Sierra Adventure Review of 2026-09-06. There are 17 open items, including
+the six retained from the September 2 burn-down. Resolved findings remain for history.
 
 ---
 
@@ -1413,6 +1413,7 @@ scored walkthrough still completes at 378/378 on desktop and mobile.
   Area: Content layer
   Affected files: `js/rooms/kerona.js`, `js/rooms/ship.js`, `js/rooms/endgame.js`, `js/art.js`
   Problem: `kerona.js` is ~2.7k lines, `ship.js` ~2.0k, `art.js` ~1.9k and `endgame.js` ~1.7k against a documented 1,500-line ceiling. Extracting the shared economy rules removed the worst duplication but not the size.
+  September 6 review: include the roughly 4.5k nonblank-line engine in the extraction plan. Extract persistence, input, dialog and rendering responsibilities incrementally; preserve the public GameEngine API. Measure and enforce a ratcheting size budget so existing large files cannot grow unnoticed.
   Impact: The conditions that produced the original monolith persist.
   Recommended solution: Split to one room per file; keep the visual baselines as the safety net so a pure move is provably byte-identical.
   Acceptance criteria: No content file exceeds 1,500 lines; visual baselines unchanged.
@@ -1492,4 +1493,413 @@ worked around with an invented in-headset control scheme that no automated test 
 | Medium | 4 | 0 |
 | Low | 1 | 0 |
 | **Total** | **6** | **0** |
+
+---
+
+## Principal Production Review - 2026-09-06
+
+Report: [reviews/2026-09-06-production-review.md](reviews/2026-09-06-production-review.md).
+Existing uncommitted work was preserved. No visual baselines were updated.
+New items: 19 total, 8 resolved and 11 open. New-item priorities: Critical 0,
+High 5, Medium 11, Low 3. Remaining across the repository: Critical 0, High 4,
+Medium 11, Low 2 (17 open). Priorities below describe impact before resolution.
+
+### Implemented and Verified
+
+- [x] **R01: Reject saves containing pending script callbacks**
+
+  Priority: High
+  Category: Bug
+  Area: Persistence lifecycle
+  Affected files: [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: Saves could overwrite a valid slot during sequences, cutscenes or conversations without serializing their pending actions.
+  Impact: Restoring an incomplete world could lose progression side effects.
+  Recommended solution: Share save eligibility between the API and modal; reject active scripted states without replacing Classic narration.
+  Acceptance criteria: Both entry points reject transient states; ordinary saves succeed; existing slots remain byte-identical on refusal.
+  Estimated effort: Small
+  Business value: High
+  Technical debt reduction: Medium
+  Resolution: Shared guard and regression tests added; explicit window suppression now works in Classic mode.
+
+- [x] **R02: Persist and reset one-shot conversation choices**
+
+  Priority: High
+  Category: Business Logic
+  Area: Dialog lifecycle
+  Affected files: [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: chosenOptions survived restart and loading other saves, but was absent from the save payload.
+  Impact: New runs inherited consumed conversation options and restored runs could repeat previously consumed options.
+  Recommended solution: Persist per-dialog choices; whitelist registered topic/option keys; clear on restart and legacy loads.
+  Acceptance criteria: Earlier and later slots restore their own histories; restart and legacy slots offer fresh choices.
+  Estimated effort: Small
+  Business value: High
+  Technical debt reduction: High
+  Resolution: Backward-compatible dialogChoices field and lifecycle regression added. Stable option IDs remain part of R12.
+
+- [x] **R03: Make walking independent of display refresh rate**
+
+  Priority: Medium
+  Category: Bug
+  Area: Movement
+  Affected files: [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: Movement used pixels per frame even though update received elapsed milliseconds.
+  Impact: A 30 Hz simulation moved 45 pixels where 60 Hz moved 90 over the same interval; headset refresh rates changed gameplay speed.
+  Recommended solution: Scale keyboard and target movement by elapsed time, preserving the 60 Hz tuning.
+  Acceptance criteria: Equal-time displacement matches at 30/60/120 Hz; doorway and sequence tests pass.
+  Estimated effort: Small
+  Business value: High
+  Technical debt reduction: Medium
+  Resolution: Both paths now use dt; regression and existing transitions pass.
+
+- [x] **R04: Recover cached navigation from server failures and retain cache writes**
+
+  Priority: Medium
+  Category: Bug
+  Area: Offline reliability
+  Affected files: [serviceworker.js](serviceworker.js), [tests/architecture.spec.js](tests/architecture.spec.js)
+  Problem: HTTP 5xx resolved fetch without cache fallback; asynchronous cache writes were not retained with event.waitUntil.
+  Impact: Installed users saw server errors despite a cached game; cache updates could be interrupted by worker termination.
+  Recommended solution: Fall back on 5xx and attach cache writes to fetch-event lifetime.
+  Acceptance criteria: 500/503 return cached shell; navigation and asset writes are retained; offline and stalled-navigation browser tests pass.
+  Estimated effort: Small
+  Business value: High
+  Technical debt reduction: Medium
+  Resolution: Deterministic worker tests and browser regressions pass; cache version is v1.0.111.
+
+- [x] **R05: Restore the static score-contract check**
+
+  Priority: Medium
+  Category: Testing
+  Area: Content validation
+  Affected files: [tools/validate_content.js](tools/validate_content.js), [tests/architecture.spec.js](tests/architecture.spec.js)
+  Problem: Validator compared awards against undefined content.maxScore instead of content.game.maxScore.
+  Impact: The advertised static invariant never failed even for an impossible score.
+  Recommended solution: Use the actual metadata path and require a finite nonnegative maximum.
+  Acceptance criteria: Injecting maxScore 1000000 fails with the expected diagnostic; real metadata validates.
+  Estimated effort: Small
+  Business value: Medium
+  Technical debt reduction: High
+  Resolution: Added a subprocess mutation regression; maximum-score walkthrough remains 378/378.
+
+- [x] **R06: Give the save modal exclusive keyboard priority**
+
+  Priority: Medium
+  Category: Accessibility
+  Area: Input ownership
+  Affected files: [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: Modal focus trapping fell through to narration and dialog handlers.
+  Impact: Escape dismissed background narration instead of closing; Enter could act on background dialog.
+  Recommended solution: Return from the modal branch, handle Escape there, and leave native Tab/button activation intact.
+  Acceptance criteria: Escape closes without dismissing narration; Enter activates focused Close without selecting a conversation; focus trap passes.
+  Estimated effort: Small
+  Business value: Medium
+  Technical debt reduction: Medium
+  Resolution: Desktop/mobile focused tests pass.
+
+- [x] **R07: Reject non-finite save scores**
+
+  Priority: Medium
+  Category: Security
+  Area: Untrusted local save data
+  Affected files: [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: JSON score 1e400 parses to Infinity but passed a typeof-number check.
+  Impact: Malformed scores were accepted and clamped instead of rejected.
+  Recommended solution: Require Number.isFinite before mutating game state.
+  Acceptance criteria: Overflow JSON leaves the current room intact; valid round trips and prototype-key protections pass.
+  Estimated effort: Small
+  Business value: Medium
+  Technical debt reduction: Medium
+  Resolution: Added overflow case to the malformed-save matrix.
+
+- [x] **R08: Correct stale architecture and save documentation**
+
+  Priority: Low
+  Category: Documentation
+  Area: Contributor and player guidance
+  Affected files: [README.md](README.md)
+  Problem: README said room groups remained in game.js and recommended a conflicting 400 KB threshold.
+  Impact: Contributors followed obsolete ownership and size guidance.
+  Recommended solution: Describe current ownership, the 800/1500-line target, and save compatibility/restrictions.
+  Acceptance criteria: Paths match the repository and save documentation matches tested behavior.
+  Estimated effort: Small
+  Business value: Medium
+  Technical debt reduction: Medium
+  Resolution: Guidance corrected without replacing the user's existing documentation changes.
+
+### New Follow-Ups
+
+- [ ] **R09: Make WebXR session startup and teardown cancellation-safe**
+
+  Priority: High
+  Category: Bug
+  Area: Optional immersive lifecycle
+  Affected files: [js/vr.js](js/vr.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: enter() has no in-flight guard; after requestSession succeeds, a later setup rejection only clears this.session and does not end the acquired session. Pending capability discovery can also recreate a button after destroy().
+  Impact: Partial failures can leave an active headset session or mutate disposed UI; repeated entry attempts can overlap.
+  Recommended solution: Add explicit starting/destroyed state and a session generation token; end acquired sessions on failure and ignore late completions after destroy.
+  Acceptance criteria: Mock failures at requestSession, setSession and requestReferenceSpace; double entry makes one request; destroying during discovery/startup leaves no button or session. Existing desktop restoration tests pass.
+  Estimated effort: Medium
+  Business value: High
+  Technical debt reduction: High
+
+- [ ] **R10: Make the guard defeat animation save-safe across fresh page loads**
+
+  Priority: Medium
+  Category: Bug
+  Area: Late-game persistence
+  Affected files: [js/rooms/endgame.js](js/rooms/endgame.js#L651), [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: guard_shoot_start stores absolute animTimer in flags, but animTimer is not persisted. This in-room animation is neither cutscene nor sequence, so R01 does not block saving it.
+  Impact: A fresh page loading a mid-defeat save can delay animation completion and keep hints/guard responses saying to wait for the previous session's age. A zero start time also fails the truthiness gate. Correction from the Sierra review: the console and drive require guard_defeated, not guard_anim_done; this is NOT a demonstrated completion softlock.
+  Recommended solution: Persist remaining duration or elapsed progress, or settle this authored animation on load; define a legacy migration. Avoid persisting the entire rendering clock as a content-specific workaround.
+  Acceptance criteria: Save during defeat after a simulated hour, reload a fresh page, and finish animation/hint progression within the remaining 7.5 seconds; zero start time also completes. Preserve immediate console eligibility after guard_defeated.
+  Evidence: CONFIRMED absolute-clock mismatch in source; the new stale-clock console regression passes on desktop/mobile. Confidence: High. Player impact: Medium. Sierra consideration: preserve the authored joke animation, not the accidental wait. Validation: fresh-page round trip at zero and nonzero clock, guard hints, then victory.
+  Estimated effort: Medium
+  Business value: High
+  Technical debt reduction: High
+
+- [x] **R11: Resolve the three existing visual release failures through art review**
+
+  Priority: High
+  Category: Testing
+  Area: Local release gate
+  Affected files: [tests/visual.spec.js](tests/visual.spec.js), [tests/visual.spec.js-snapshots/](tests/visual.spec.js-snapshots/)
+  Problem: Full gate failed engine-room-resolved (577 pixels), victory-overlay (1086), and classic-parser-window (8724). These match the previously recorded failure cases; this pass did not change their baselines.
+  Impact: The documented release command is red and cannot distinguish future art regressions reliably until reconciled.
+  Recommended solution: Inspect expected/actual/diff images, establish the intended render, and fix deterministic setup or approve only intentional baseline changes. This is separate from the existing CI-platform baseline item.
+  Acceptance criteria: All local visual cases pass after reviewed changes, with no raised pixel threshold or blanket snapshot acceptance.
+  Resolution (Sierra review, 2026-09-06): Inspected all three expected/actual pairs. Old captures retain CRT treatment absent from current defaults; the engine-room image also has the older Korvak sprite. Updated only those three changed snapshots. Full visual comparison: 6 passed, 6 project-specific skips. Final full gate: 133 passed, 11 skipped. Threshold unchanged.
+  Estimated effort: Small
+  Business value: High
+  Technical debt reduction: High
+
+- [ ] **R12: Define a bounded, versioned save schema and reset mutable metadata**
+
+  Priority: Medium
+  Category: Security
+  Area: Persistence boundary
+  Affected files: [js/engine.js](js/engine.js), [js/content.js](js/content.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: Nested flag values and mutable item text remain largely unrestricted; duplicate inventory IDs survive filtering; omitted item metadata inherits the current session's text. Dialog choice keys use option positions, which can change when content is reordered.
+  Impact: Malformed or older saves can create inconsistent state or misleading item names; future content edits can reinterpret conversation history.
+  Recommended solution: Validate types and bounds before mutation, deduplicate inventory, reset item metadata from registered defaults, and give persisted dialog options stable IDs with migrations.
+  Acceptance criteria: Reject wrong-type counters and oversized payloads without changing state; legacy saves restore default item labels; reordered options keep their identities; malicious keys cannot modify prototypes.
+  Estimated effort: Medium
+  Business value: High
+  Technical debt reduction: High
+
+- [ ] **R13: Unify touch activation and native-control keyboard ownership**
+
+  Priority: Medium
+  Category: Refactor
+  Area: Cross-input consistency
+  Affected files: [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  Problem: Touchstart duplicates the shared activation precedence, and global key handling does not consistently distinguish focused native inputs/buttons from canvas commands. Dialog arrow keys are also recorded in movement keys before dialog navigation.
+  Impact: Input paths can drift; focused controls may trigger gameplay, and dialog navigation may move the player behind the options.
+  Recommended solution: Route touch through handleCanvasActivate; define one keyboard ownership policy for modal, editable element, dialog and gameplay; consume dialog movement keys.
+  Acceptance criteria: Mouse/touch/XR activate identical options; typing in the native parser does not also edit the canvas buffer; Enter activates exactly the focused dialog choice; dialog arrows do not move the player.
+  Estimated effort: Medium
+  Business value: High
+  Technical debt reduction: High
+
+- [ ] **R14: Validate complete assistive-technology and reduced-motion journeys**
+
+  Priority: Medium
+  Category: Accessibility
+  Area: Canvas accessibility
+  Affected files: [index.html](index.html), [js/engine.js](js/engine.js), [tests/accessibility.spec.js](tests/accessibility.spec.js)
+  Problem: Axe scans only DOM surfaces and only serious/critical violations. Canvas status text is very small on narrow viewports; focusable dialog options are visually hidden, and two live regions receive narration. Automated scans do not prove playable screen-reader or reduced-motion flows.
+  Impact: Players may miss status, receive duplicate announcements or lose visible focus despite a green accessibility scan.
+  Recommended solution: Run a keyboard/screen-reader walkthrough, zoom and landscape checks, and reduced-motion flash/shake review; fix demonstrated gaps and expose focus-visible dialog choices.
+  Acceptance criteria: Record NVDA/VoiceOver or equivalent results; complete start/dialog/save/death flows without canvas vision; no duplicate narration; focus remains visible; motion preferences cover gameplay effects, not only text speed.
+  Estimated effort: Medium
+  Business value: High
+  Technical debt reduction: Medium
+
+- [ ] **R15: Establish device performance budgets before optimizing optional VR and audio**
+
+  Priority: Medium
+  Category: Performance
+  Area: Startup, rendering and background work
+  Affected files: [index.html](index.html#L536), [js/vr.js](js/vr.js), [js/sound.js](js/sound.js), [js/art.js](js/art.js), [serviceworker.js](serviceworker.js)
+  Problem: Every client loads and precaches 750950 bytes of Three.js source; VR constructs several canvases before support is known. Perspective surfaces repaint and resize scratch canvases every call. Ambient intervals can still schedule sources while AudioContext is suspended.
+  Impact: Unmeasured startup parsing, battery and allocation costs, especially on mobile and headsets.
+  Recommended solution: Measure cold-load transfer/parse and p50/p95 frame time on representative hardware. Then lazily import unsupported/unused VR runtime, define optional offline caching behavior, cache truly static perspective art, and avoid scheduling ambient sources while suspended.
+  Acceptance criteria: Record before/after profiles and device/browser versions; preserve offline VR policy and audio recovery; improve measured costs without changing reviewed art. No claimed FPS gain without measurement.
+  Estimated effort: Medium
+  Business value: Medium
+  Technical debt reduction: Medium
+
+- [ ] **R16: Publish an explicit static artifact and verify deployed headers**
+
+  Priority: Medium
+  Category: Security
+  Area: Deployment and release automation
+  Affected files: [README.md](README.md), [.github/workflows/quality.yml](.github/workflows/quality.yml), [_headers](_headers), [tools/check_sw_version.js](tools/check_sw_version.js)
+  Problem: Deployment guidance publishes the repository root, which also contains review screenshots, tooling and potentially local node_modules/test artifacts. The cache guard silently skips an unavailable base reference. No deployment smoke check proves actual host headers or atomic HTML/asset behavior.
+  Impact: Unnecessary files may be published; a release can bypass version validation or serve mixed versions. This is a configuration risk, not evidence of exposed secrets.
+  Recommended solution: Build an allowlisted copy-only release directory without introducing bundling; fail CI on a missing expected base ref, handle first push explicitly, and smoke-test HTTPS headers, subpath navigation, offline startup and an actual two-version update.
+  Acceptance criteria: Artifact contains only approved runtime/license assets; all ASSETS exist; dev files cannot be fetched; stale/missing release versions fail CI; deployed header and update checks are recorded.
+  Estimated effort: Medium
+  Business value: High
+  Technical debt reduction: High
+
+- [ ] **R17: Detect silent procedural drawing failures**
+
+  Priority: Medium
+  Category: Testing
+  Area: Canvas integrity
+  Affected files: [tests/architecture.spec.js](tests/architecture.spec.js), [tests/visual.spec.js](tests/visual.spec.js), [js/art.js](js/art.js)
+  Problem: The current room sweep catches exceptions, but invalid colors and non-finite canvas geometry can silently retain old colors or omit objects. Screenshots can bless those mistakes.
+  Impact: Broken procedural objects can ship without a JavaScript error.
+  Recommended solution: Instrument canvas setters and numeric geometry arguments in a dedicated test; sweep representative puzzle states and cutscene times with reproducible seeds.
+  Acceptance criteria: Injecting an invalid color or NaN coordinate fails with helper/room context; valid room and cutscene sweeps pass; no instrumentation ships to players.
+  Estimated effort: Medium
+  Business value: Medium
+  Technical debt reduction: High
+
+- [ ] **R18: Offer portable save backup and guarded deletion**
+
+  Priority: Low
+  Category: Feature
+  Area: Player progress safety
+  Affected files: [js/engine.js](js/engine.js), [index.html](index.html), [README.md](README.md)
+  Problem: Progress is origin/browser-local only, and clicking X deletes a slot immediately without confirmation or undo.
+  Impact: Browser cleanup, domain migration or an accidental click can permanently lose a long playthrough.
+  Recommended solution: Add export/import through the same bounded schema as R12 and a confirmation or undo for deletion. Keep cloud accounts out of scope.
+  Acceptance criteria: Export imports on a clean origin, incompatible files fail safely, and accidental deletion is recoverable or explicitly confirmed.
+  Estimated effort: Medium
+  Business value: Medium
+  Technical debt reduction: Low
+
+- [x] **R19: Align desert hints with reachable inventory outcomes**
+
+  Priority: Low
+  Category: UX
+  Area: Adaptive hints
+  Affected files: [js/rooms/kerona.js](js/rooms/kerona.js#L10), [tests/game.spec.js](tests/game.spec.js)
+  Problem: The desert hint recommends searching for a medkit whenever none is carried, but the wreck medkit is unavailable after healing Korvak. After the crystal is sold, inventory absence can also suggest returning for a depleted crystal.
+  Impact: Successful players can receive impossible or obsolete next-step guidance.
+  Recommended solution: Base hints on progression flags and reachable next actions, not only current possession; prioritize immediate exposure risk.
+  Acceptance criteria: Test pre/post healing, collected/sold crystal and emergency-water states; every hint recommends a currently possible useful action.
+  Resolution (Sierra review, 2026-09-06): Survival water takes priority; medkit advice requires an available wreck pickup; got_crystal distinguishes uncollected from sold. Six-state hint regression and unchanged exposure-death tests pass on both projects. Evidence: CONFIRMED. Confidence: High. Player impact: Medium. Sierra consideration: preserve danger and optional scoring while making requested hints truthful. Regression: keep hints score-neutral and inventory unchanged.
+  Estimated effort: Small
+  Business value: Medium
+  Technical debt reduction: Low
+
+### Existing Items Retained Without Duplication
+
+- AST-based content validation: still open; R05 fixes a concrete bug but does not replace regex parsing.
+- Firefox/WebKit functional projects: still open; only Chromium and Pixel 5 emulation were executed.
+- Timing-sensitive tests: still open; new deterministic tests do not remove historical sleeps.
+- Module size limits: merged the engine extraction and enforceable-budget recommendation into the existing item.
+- CI visual coverage: still open; R11 addresses local failures, not Linux baseline availability.
+- Physical headset release validation: still High; R09 does not substitute for device comfort testing.
+
+### Verification Record
+
+- Final `npm run check:ci`: 117 passed, 5 skipped; static gate passed.
+- Both scored walkthroughs: 378/378, victory reached without score/flag fabrication.
+- Earlier full `npm run check`: 112 passed, 11 skipped, 3 visual failures listed in R11.
+- Added regressions reproduced defects before repair where applicable; focused post-fix runs passed.
+- `npm audit --json`: zero reported advisories across the installed/locked dependency graph.
+- Desktop and 390px Enhanced presentation inspected; narrow viewport had no horizontal overflow.
+- No hardware headset, Firefox/WebKit, deployed host, or Chrome DevTools performance trace verified in this environment.
+
+---
+
+## Sierra Adventure Review - 2026-09-06
+
+This review separates intentional Sierra difficulty from implementation defects.
+CONFIRMED means directly demonstrated; LIKELY requires further runtime validation;
+SPECULATIVE ideas are not automatically backlog work.
+
+- [x] **S01: Preserve the previous command when the player types AGAIN**
+
+  **Priority:** High
+  **Category:** Parser
+  **Confidence:** High
+  **Player impact:** High
+  **Area:** Classic and touch parser repetition
+  **Affected files:** [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  **Evidence:** CONFIRMED: keyboard LOOK SHELVES then AGAIN raises Maximum call stack size exceeded in Playwright.
+  **Problem:** Submission overwrites lastCommand with AGAIN before the repeat branch recursively executes lastCommand.
+  **Impact:** A normal adventure-parser command causes an uncaught runtime error instead of replaying the previous action.
+  **Recommended solution:** Preserve history on repeat submission in both input paths, guard self-replay, and respond usefully when no command exists.
+  **Sierra-design consideration:** Retains AGAIN and F3; this is accidental parser friction, not puzzle difficulty.
+  **Regression considerations:** Ordinary commands still update history; repeated AGAIN must remain safe; F3 still recalls the actual command.
+  **Acceptance criteria:** Keyboard and touch repeats match the preceding response without page errors; empty history does not recurse.
+  **Validation:** Real-keyboard regression, touch form submission and empty-history check.
+  **Resolution:** Preserved lastCommand on both AGAIN submission paths and guarded self-replay. Keyboard/touch/empty-history tests pass on desktop and mobile in the full gate.
+  **Estimated effort:** Small
+  **Game-design value:** High
+  **Technical debt reduction:** Medium
+
+- [x] **S02: Recover missing alternate-route supplies after an armed flagship arrival**
+
+  **Priority:** Critical
+  **Category:** Progression
+  **Confidence:** High
+  **Player impact:** High
+  **Area:** Kerona to flagship point of no return
+  **Affected files:** [js/rooms/endgame.js](js/rooms/endgame.js), [tests/full-game.spec.js](tests/full-game.spec.js)
+  **Evidence:** CONFIRMED by a new-game walkthrough: leave without cartridge/kit, obtain emergency water, buy weapon and nav chip, skip freighter, board, use console, try airlock. Return to outpost is refused.
+  **Problem:** The alternate console route requires Kerona items but the airlock only permits unarmed retreat.
+  **Impact:** A living, saveable run becomes impossible to complete despite the explicit promise of a cartridge-free workaround.
+  **Recommended solution:** Permit retreat when neither the cartridge nor all recoverable alternative prerequisites are available; preserve progression and one-time launch scoring.
+  **Sierra-design consideration:** Unintentional dead end, not a warned classic challenge. Retain the harder workaround and optional rescue requirements rather than bypassing the field.
+  **Regression considerations:** Armed, equipped players still must recover the drive; unarmed retreat and maximum score remain valid; relaunch does not score twice.
+  **Acceptance criteria:** The failing new-game route returns to Kerona, collects missing supplies, rescues prisoners, bypasses the console and wins without injected progression flags.
+  **Validation:** Complete alternative and maximum-score walkthroughs on desktop and mobile.
+  **Resolution:** Supply-dependent airlock retreat implemented. New-game recovery route wins on both projects without injected progression; eight-case prerequisite matrix preserves equipped endgame restrictions and relaunch scoring.
+  **Estimated effort:** Small
+  **Game-design value:** High
+  **Technical debt reduction:** High
+
+- [ ] **S03: Make conditional narration describe the actual puzzle state**
+
+  **Priority:** Low
+  **Category:** Narrative
+  **Confidence:** High
+  **Player impact:** Medium
+  **Area:** Recovery, freighter exploration, brig and console feedback
+  **Affected files:** [js/rooms/kerona.js](js/rooms/kerona.js), [js/rooms/endgame.js](js/rooms/endgame.js)
+  **Evidence:** CONFIRMED in authored handlers: Rock Formation credits kit tablets even after crash-ration recovery; repeat Hull Breach claims nothing remains before Pipz gives items; Console LOOK after the improvised solution claims a cartridge is plugged in; Cell Control Panel LOOK still reports a red locked terminal after release.
+  **Problem:** Static response text contradicts supported alternate and completed states.
+  **Impact:** Players doubt successful actions or stop searching before receiving essential supplies.
+  **Recommended solution:** Branch these responses on used_kit/inventory, pipz_gave_items/got_manifest, field_bypassed_without_cartridge and brig_cells_open. Keep useful clues without declaring unearned completion.
+  **Sierra-design consideration:** Retain the narrator's jokes; jokes should not falsify critical world state.
+  **Regression considerations:** Do not add scores, items or prerequisites; keep original cartridge-route copy where true.
+  **Acceptance criteria:** Table-driven response checks cover first/repeat visits, both water sources, both field solutions and closed/open cells.
+  **Validation:** State fixtures plus the two complete walkthroughs.
+  **Estimated effort:** Small
+  **Game-design value:** Medium
+  **Technical debt reduction:** Low
+
+- [ ] **S04: Separate collecting the puddle from deliberately drinking it**
+
+  **Priority:** Medium
+  **Category:** Puzzle Fairness
+  **Confidence:** High
+  **Player impact:** Medium
+  **Area:** Opening-room overlapping hotspots and verb semantics
+  **Affected files:** [js/rooms/ship.js](js/rooms/ship.js#L700), [js/engine.js](js/engine.js), [tests/game.spec.js](tests/game.spec.js)
+  **Evidence:** CONFIRMED in hotspot rectangles/handlers: Drink Puddle overlaps the bottom of Purple Puddle and wins last-to-first selection; its GET handler forcibly drinks and kills, whereas Purple Puddle GET merely attempts to scoop. The parser collapses drink and touch into use.
+  **Problem:** A small positional difference can turn collecting into fatal ingestion without that intent.
+  **Impact:** An early death may teach distrust of the interface instead of respect for an obvious hazard.
+  **Recommended solution:** Keep deliberate drinking fatal; make GET consistent across the overlap and distinguish intentional ingestion from generic touch/use where needed. Add pointer-boundary and parser-intent tests before changing dispatch.
+  **Sierra-design consideration:** This is a verb-contract issue, not a request to remove joke deaths, warning labels, restart or manual saves.
+  **Regression considerations:** Explicit DRINK and deliberate drinking interaction must retain their authored death; LOOK must not kill or award twice.
+  **Acceptance criteria:** GET across both puddle regions has consistent non-ingestion semantics; intentional drinking remains fatal and restart/restore works.
+  **Validation:** Enhanced coordinate clicks and Classic commands, followed by death recovery.
+  **Estimated effort:** Small to Medium
+  **Game-design value:** Medium
+  **Technical debt reduction:** Medium
+
+### Sierra Review Reconciliation
+
+- Four new findings: S01 High and S02 Critical resolved; S03 Low and S04 Medium open.
+- Existing R11 and R19 resolved without duplicate findings. R10 corrected from High progression blocker to Medium animation/hint persistence defect.
+- Final open inventory: 17 (0 Critical, 2 High, 13 Medium, 2 Low). High items are R09 WebXR lifecycle and physical-headset release validation.
+- Full `npm run check`: 133 passed, 11 skipped; static and cache-version checks passed, VERSION v1.0.112.
+- Max-score and cartridge-free recovery walkthroughs pass on Chromium desktop and Pixel 5 emulation. Handler-level walkthroughs are not exhaustive real-pointer/parser journeys.
+- See [Sierra adventure report](reviews/2026-09-06-sierra-adventure-review.md) and [game model](reviews/2026-09-06-game-model.md) for independent game/software assessments, evidence boundaries and priorities.
 

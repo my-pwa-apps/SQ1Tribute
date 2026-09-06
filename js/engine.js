@@ -78,6 +78,7 @@ class GameEngine {
             btnHint: document.getElementById('btn-hint'),
             btnScan: document.getElementById('btn-scan'),
             btnMute: document.getElementById('btn-mute'),
+            btnTextSpeed: document.getElementById('btn-text-speed'),
             btnTools: document.getElementById('btn-tools'),
             touchParser: document.getElementById('touch-parser'),
             touchParserInput: document.getElementById('touch-parser-input'),
@@ -143,6 +144,9 @@ class GameEngine {
 
         // Cutscene system
         this.cutscene = null; // { elapsed, duration, draw, onEnd }
+
+        // Blocking scripted sequence (AGS blocking script / Wait)
+        this.sequence = null; // { steps, index, elapsed, skippable, onEnd }
 
         // Room transition fade
         this.roomTransition = 0;
@@ -212,9 +216,14 @@ class GameEngine {
         this.textWindow = null; // { text, x, y, w, h, timer, duration }
 
         // Typewriter reveal for text windows (AGI's character-at-a-time PRINT).
-        // Disabled for reduced-motion users and deterministic capture runs.
+        // Reading speed is a player setting (AGS Game.TextReadingSpeed); the
+        // default respects reduced-motion and deterministic capture runs.
+        this.textSpeeds = { slow: 25, normal: 55, fast: 110, instant: Infinity };
+        this.textSpeedOrder = ['slow', 'normal', 'fast', 'instant'];
+        this.textSpeed = 'normal';
         this.textRevealSpeed = 55; // characters per second
-        this.textRevealEnabled = !this._prefersReducedMotion() && !this._isDeterministicCapture();
+        this.textRevealEnabled = true;
+        this.setTextSpeed(this.loadTextSpeedPreference(), false);
 
         // === AGS-INSPIRED SYSTEMS ===
 
@@ -310,6 +319,7 @@ class GameEngine {
         if (this.sound && this.sound.dispose) this.sound.dispose();
         else if (this.sound && this.sound.stopAmbient) this.sound.stopAmbient();
         this.cutscene = null;
+        this.sequence = null;
         if (typeof window !== 'undefined' && window.engine === this) delete window.engine;
     }
 
@@ -345,6 +355,12 @@ class GameEngine {
 
             // Focus trapping inside modal
             if (this.dom.saveModal.classList.contains('open')) {
+                delete this.keysDown[e.key];
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeSaveModal();
+                    return;
+                }
                 if (e.key === 'Tab') {
                     const focusables = Array.from(this.dom.saveModal.querySelectorAll('button, [tabindex]:not([tabindex="-1"])'));
                     if (focusables.length > 0) {
@@ -363,6 +379,7 @@ class GameEngine {
                         }
                     }
                 }
+                return;
             }
 
             if (e.key === 'F10') {
@@ -375,6 +392,11 @@ class GameEngine {
                 this.toggleHotspotReveal();
                 return;
             }
+            if (e.key === 'F8') {
+                e.preventDefault();
+                this.cycleTextSpeed();
+                return;
+            }
             if (this.titleScreen) {
                 this.handleTitleKey(e);
                 return;
@@ -383,6 +405,12 @@ class GameEngine {
                 if (this.cutscene.onAdvance || e.key === ' ' || e.key === 'Escape' || e.key === 'Enter') {
                     this.skipCutscene();
                 }
+                return;
+            }
+            // A blocking sequence owns input: only advance its text or skip it.
+            if (this.sequence) {
+                if (e.key === 'Escape') this.skipSequence();
+                else if (this.textWindow && (e.key === ' ' || e.key === 'Enter')) this.dismissTextWindow();
                 return;
             }
             // AGS-inspired: dialog option keyboard selection
@@ -484,6 +512,9 @@ class GameEngine {
                 this.updateSoundUI();
             });
         }
+        if (this.dom.btnTextSpeed) {
+            this._on(this.dom.btnTextSpeed, 'click', () => this.cycleTextSpeed());
+        }
         this._on(this.dom.saveModalClose, 'click', () => this.closeSaveModal());
         this._on(this.dom.saveModal, 'click', (e) => {
             if (e.target === this.dom.saveModal) this.closeSaveModal();
@@ -494,7 +525,7 @@ class GameEngine {
                 if (this.titleScreen || this.dead || this.won) return;
                 const command = this.dom.touchParserInput.value.trim();
                 if (!command) return;
-                this.lastCommand = command;
+                if (this.normalizeParserText(command) !== 'again') this.lastCommand = command;
                 this.commandLine = '';
                 this.dom.touchParserInput.value = '';
                 this.executeParserCommand(command);
@@ -519,6 +550,10 @@ class GameEngine {
                 return;
             }
             if (this.dead || this.won) return;
+            if (this.sequence) {
+                if (this.textWindow) this.dismissTextWindow();
+                return;
+            }
             // Handle dialog options (same as click handler)
             if (this.activeDialog && this.activeDialog.phase === 'options') {
                 const r = this._getDialogBoxRect();
@@ -578,7 +613,7 @@ class GameEngine {
             e.preventDefault();
             const command = this.commandLine.trim();
             if (command) {
-                this.lastCommand = command;
+                if (this.normalizeParserText(command) !== 'again') this.lastCommand = command;
                 this.commandLine = '';
                 this.executeParserCommand(command);
             }
@@ -645,6 +680,39 @@ class GameEngine {
         const saved = this.safeStorageGet(`${this.game.storagePrefix}_interface_mode`);
         if (saved) return saved;
         return window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enhanced' : 'classic';
+    }
+
+    // === AGS-INSPIRED: TEXT READING SPEED (Game.TextReadingSpeed) ===
+
+    loadTextSpeedPreference() {
+        // Capture runs must never animate text, whatever the stored preference.
+        if (this._isDeterministicCapture()) return 'instant';
+        const saved = this.safeStorageGet(`${this.game.storagePrefix}_text_speed`);
+        if (saved && Object.hasOwn(this.textSpeeds, saved)) return saved;
+        return this._prefersReducedMotion() ? 'instant' : 'normal';
+    }
+
+    setTextSpeed(name, persist) {
+        if (!Object.hasOwn(this.textSpeeds, name)) return;
+        this.textSpeed = name;
+        this.textRevealSpeed = this.textSpeeds[name];
+        this.textRevealEnabled = name !== 'instant';
+        if (!this.textRevealEnabled) this.completeTextReveal();
+        if (persist) this.safeStorageSet(`${this.game.storagePrefix}_text_speed`, name);
+        this.updateTextSpeedUI();
+    }
+
+    cycleTextSpeed() {
+        const order = this.textSpeedOrder;
+        const next = order[(order.indexOf(this.textSpeed) + 1) % order.length];
+        this.setTextSpeed(next, true);
+        this.showMessage(`Text speed: ${next.toUpperCase()}.`);
+    }
+
+    updateTextSpeedUI() {
+        if (!this.dom || !this.dom.btnTextSpeed) return;
+        this.dom.btnTextSpeed.textContent = `Text: ${this.textSpeed.toUpperCase()}`;
+        this.dom.btnTextSpeed.title = `Text reading speed: ${this.textSpeed} (F8 to change)`;
     }
 
     setInterfaceMode(mode, persist) {
@@ -941,9 +1009,14 @@ class GameEngine {
         el.textContent = displayText;
         this.announce(displayText);
         el.parentElement.scrollTop = el.parentElement.scrollHeight;
-        if ((this.classicMode || opts.window === true) &&
+        if (opts.window !== false && (this.classicMode || opts.window === true) &&
             !this.titleScreen && !this.cutscene && !this.dead && !this.won) {
-            this.showTextWindow(displayText, { color: '#FFFFFF', duration: 0, maxWidth: 440 });
+            this.showTextWindow(displayText, {
+                color: '#FFFFFF',
+                duration: opts.duration || 0,
+                maxWidth: 440,
+                portrait: opts.portrait
+            });
         }
     }
 
@@ -994,6 +1067,117 @@ class GameEngine {
         }
     }
 
+    // ---- Blocking Sequences (AGS blocking script / Wait) ----
+
+    /** Run an ordered list of steps that each take time, so scripted beats can
+     *  be authored linearly instead of chained through cutscene callbacks.
+     *  Player input is locked out until the sequence ends or Escape skips it.
+     *  Steps may be written as:
+     *    'Some narration.'      -> text window, waits for dismissal
+     *    600                    -> wait 600ms
+     *    (engine) => {}         -> instant action
+     *    { walk: [x, y] }       -> blocking walk (either coordinate may be null)
+     *    { say: 'text', portrait?, duration? }
+     *    { wait: ms }, { face: 'left' | 'right' | 'away' | 'toward' }, { do: fn } */
+    runSequence(steps, opts = {}) {
+        if (!Array.isArray(steps) || steps.length === 0) return;
+        this.sequence = {
+            steps: steps.map((step) => this._normalizeSequenceStep(step)),
+            index: -1,
+            elapsed: 0,
+            skippable: opts.skippable !== false,
+            onEnd: opts.onEnd || null
+        };
+        this.playerWalking = false;
+        this.playerTargetX = null;
+        this.playerTargetY = null;
+        this.pendingAction = null;
+        this._advanceSequence();
+    }
+
+    _normalizeSequenceStep(step) {
+        if (typeof step === 'function') return { do: step };
+        if (typeof step === 'string') return { say: step };
+        if (typeof step === 'number') return { wait: step };
+        return step || {};
+    }
+
+    /** Begin the next step; instant steps chain straight through to the one after. */
+    _advanceSequence() {
+        const seq = this.sequence;
+        if (!seq) return;
+        seq.index++;
+        if (seq.index >= seq.steps.length) { this._endSequence(); return; }
+        seq.elapsed = 0;
+        const step = seq.steps[seq.index];
+        if (step.do) step.do(this.actionScope);
+        if (this.sequence !== seq) return; // the step replaced or ended the sequence
+        if (step.face) this.playerFacing = step.face;
+        if (step.walk) {
+            const [wx, wy] = step.walk;
+            this.playerTargetX = (wx === null || wx === undefined) ? null : Math.max(30, Math.min(610, wx));
+            this.playerTargetY = (wy === null || wy === undefined) ? null : Math.max(Math.max(this.horizon, 280), Math.min(370, wy));
+            this.playerWalking = true;
+            this.pendingAction = null;
+        }
+        if (step.say) {
+            this.showMessage(step.say, { window: true, portrait: step.portrait, duration: step.duration });
+        }
+        const blocks = (step.walk && this.playerWalking) ||
+            (step.say && !!this.textWindow) ||
+            (step.wait > 0);
+        if (!blocks) this._advanceSequence();
+    }
+
+    _updateSequence(dt) {
+        const seq = this.sequence;
+        if (!seq) return;
+        const step = seq.steps[seq.index];
+        if (!step) { this._endSequence(); return; }
+        seq.elapsed += dt;
+        let done;
+        if (step.walk) done = !this.playerWalking;
+        else if (step.say) done = !this.textWindow;
+        else if (step.wait) done = seq.elapsed >= step.wait;
+        else done = true;
+        if (done) this._advanceSequence();
+    }
+
+    /** Skip to the end, still applying every remaining step's side effects so
+     *  flags, positions and room changes match a sequence played in full. */
+    skipSequence() {
+        const seq = this.sequence;
+        if (!seq || !seq.skippable) return false;
+        this.sequence = null;
+        this.textWindow = null;
+        for (let i = seq.index; i < seq.steps.length; i++) {
+            const step = seq.steps[i];
+            if (i > seq.index && step.do) step.do(this.actionScope);
+            if (this.sequence) return true; // a skipped step started new scripted action
+            if (step.face) this.playerFacing = step.face;
+            if (step.walk) this._snapPlayerTo(step.walk);
+        }
+        this.playerWalking = false;
+        this.playerTargetX = null;
+        this.playerTargetY = null;
+        if (seq.onEnd) seq.onEnd(this);
+        return true;
+    }
+
+    _snapPlayerTo([x, y]) {
+        if (x !== null && x !== undefined) this.playerX = Math.max(30, Math.min(610, x));
+        if (y !== null && y !== undefined) this.playerY = Math.max(Math.max(this.horizon, 280), Math.min(370, y));
+    }
+
+    _endSequence() {
+        const seq = this.sequence;
+        this.sequence = null;
+        this.playerWalking = false;
+        this.playerTargetX = null;
+        this.playerTargetY = null;
+        if (seq && seq.onEnd) seq.onEnd(this);
+    }
+
     /** Trigger screen shake with given intensity (pixels of max offset) */
     shake(intensity) {
         this.screenShake = intensity || 8;
@@ -1014,6 +1198,7 @@ class GameEngine {
 
     restart() {
         this.inventory = [];
+        this.restoreDialogChoices();
         this.score = 0;
         this.lastScoreDelta = 0;
         this.scoreFlashUntil = 0;
@@ -1024,6 +1209,7 @@ class GameEngine {
         this.titleScreen = false;
         this.selectedItem = null;
         this.cutscene = null;
+        this.sequence = null;
         this.roomTransition = 0;
         this.roomTransitionStyle = 'fade';
         this.screenShake = 0;
@@ -1048,6 +1234,11 @@ class GameEngine {
      *  and the VR controller ray so immersive play cannot drift from desktop. */
     handleCanvasActivate(x, y) {
         if (this.dead || this.won) return;
+        // A blocking sequence owns input: clicking only advances its narration.
+        if (this.sequence) {
+            if (this.textWindow) this.dismissTextWindow();
+            return;
+        }
         // AGS-inspired: dialog options click handling
         if (this.activeDialog && this.activeDialog.phase === 'options') {
             const r = this._getDialogBoxRect();
@@ -1181,16 +1372,21 @@ class GameEngine {
     }
 
     executeParserCommand(rawCommand) {
+        if (this.sequence) return;
         const original = rawCommand.trim();
         const command = this.normalizeParserText(original);
         if (!command) return;
 
-        if (command === 'again' && this.lastCommand) {
-            this.executeParserCommand(this.lastCommand);
+        if (command === 'again') {
+            if (this.lastCommand && this.normalizeParserText(this.lastCommand) !== 'again') {
+                this.executeParserCommand(this.lastCommand);
+            } else {
+                this.showMessage('You have not entered a command to repeat yet.');
+            }
             return;
         }
         if (['help', 'commands'].includes(command)) {
-            this.showMessage('Try LOOK, GET object, USE object ON object, TALK TO person, INVENTORY, HINT, SAVE, RESTORE. F10 toggles enhanced mode.');
+            this.showMessage('Try LOOK, GET object, USE object ON object, TALK TO person, INVENTORY, HINT, SAVE, RESTORE. F8 sets text speed, F10 toggles enhanced mode.');
             return;
         }
         if (['hint', 'hints', 'clue', 'help me'].includes(command)) {
@@ -2290,6 +2486,20 @@ class GameEngine {
         };
     }
 
+    restoreDialogChoices(savedChoices = {}) {
+        for (const [dialogId, dialog] of Object.entries(this.dialogs)) {
+            dialog.chosenOptions = {};
+            const saved = savedChoices && Object.hasOwn(savedChoices, dialogId) ? savedChoices[dialogId] : null;
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) continue;
+            for (const topic of dialog.topics) {
+                topic.options.forEach((_option, index) => {
+                    const key = `${topic.id}_${index}`;
+                    if (Object.hasOwn(saved, key) && saved[key] === true) dialog.chosenOptions[key] = true;
+                });
+            }
+        }
+    }
+
     /** Start a dialog conversation (AGS Dialog.Start). */
     startDialog(dialogId, topicId) {
         const dlg = this.dialogs[dialogId];
@@ -2540,7 +2750,7 @@ class GameEngine {
         const arrowRight = this.keysDown['ArrowRight'];
         const arrowUp = this.keysDown['ArrowUp'];
         const arrowDown = this.keysDown['ArrowDown'];
-        if (arrowLeft || arrowRight || arrowUp || arrowDown) {
+        if (!this.sequence && (arrowLeft || arrowRight || arrowUp || arrowDown)) {
             // Cancel any click-walk
             this.playerTargetX = null;
             this.playerTargetY = null;
@@ -2558,7 +2768,7 @@ class GameEngine {
             // Move X (AGI-style: check barriers before committing)
             // AGS-inspired: scale walk speed by depth for perspective realism
             const depthSpd = this.depthScaling ? this.getDepthScale(this.playerY) : 1;
-            const spd = this.playerSpeed * depthSpd;
+            const spd = this.playerSpeed * depthSpd * dt / (1000 / 60);
             // Normalize diagonal movement to prevent ~1.41x speed boost
             const movingX = arrowLeft || arrowRight;
             const movingY = arrowUp || arrowDown;
@@ -2617,7 +2827,7 @@ class GameEngine {
             const dist = Math.sqrt(dx * dx + dy * dy);
             // AGS-inspired: scale walk speed by depth for perspective realism
             const depthSpd = this.depthScaling ? this.getDepthScale(this.playerY) : 1;
-            const spd = this.playerSpeed * depthSpd;
+            const spd = this.playerSpeed * depthSpd * dt / (1000 / 60);
             if (dist < spd + 1) {
                 if (this.playerTargetX !== null) this.playerX = this.playerTargetX;
                 if (this.playerTargetY !== null) this.playerY = this.playerTargetY;
@@ -2725,6 +2935,9 @@ class GameEngine {
                 }
             }
         }
+
+        // AGS-inspired: advance the active blocking sequence
+        if (this.sequence) this._updateSequence(dt);
 
         // Room transition fade
         if (this.roomTransition > 0) {
@@ -4199,16 +4412,27 @@ class GameEngine {
             inventory: [...this.inventory],
             score: this.score,
             flags: JSON.parse(JSON.stringify(this.flags)),
+            dialogChoices: Object.fromEntries(
+                Object.entries(this.dialogs).map(([id, dialog]) => [id, { ...dialog.chosenOptions }])
+            ),
             itemNames: Object.fromEntries(
                 Object.entries(this.items).map(([k, v]) => [k, { name: v.name, description: v.description }])
             )
         };
     }
 
+    getSaveUnavailableReason() {
+        if (this.titleScreen) return 'Start the game before saving.';
+        if (this.dead) return 'You can\'t save when you\'re dead!';
+        if (this.won) return 'Your adventure is already complete. Start a new game to save.';
+        if (this.cutscene || this.sequence) return 'Wait for the current scene to finish before saving.';
+        if (this.activeDialog) return 'Finish the conversation before saving.';
+        return null;
+    }
+
     saveGame(slot) {
-        if (this.titleScreen) { this.showMessage('Start the game before saving.'); return; }
-        if (this.dead) { this.showMessage('You can\'t save when you\'re dead!'); return; }
-        if (this.won) { this.showMessage('Your adventure is already complete. Start a new game to save.'); return; }
+        const reason = this.getSaveUnavailableReason();
+        if (reason) { this.showMessage(reason, { window: false }); return; }
         try {
             const data = this.getSaveData();
             const ok = this.safeStorageSet(this.getSaveKey(slot), JSON.stringify(data));
@@ -4229,7 +4453,7 @@ class GameEngine {
             if (!data || typeof data !== 'object' ||
                 typeof data.currentRoomId !== 'string' ||
                 !Array.isArray(data.inventory) ||
-                typeof data.score !== 'number' ||
+                !Number.isFinite(data.score) ||
                 typeof data.flags !== 'object' || data.flags === null || Array.isArray(data.flags)) {
                 this.showMessage('Save data is corrupted.'); return;
             }
@@ -4256,11 +4480,13 @@ class GameEngine {
             this.inventory = data.inventory.filter(x => typeof x === 'string' && Object.hasOwn(this.items, x));
             this.score = Math.max(0, Math.min(this.maxScore, Math.floor(data.score)));
             this.flags = safeFlags;
+            this.restoreDialogChoices(data.dialogChoices);
             this.dead = false;
             this.won = false;
             this.titleScreen = false;
             this.selectedItem = null;
             this.cutscene = null;
+            this.sequence = null;
             this.roomTransition = 0;
             this.playerVisible = true;
             this.playerWalking = false;
@@ -4320,9 +4546,8 @@ class GameEngine {
         // Refuse at the entry point rather than after a slot is chosen, so the
         // player is never walked into a modal that cannot do anything.
         if (mode === 'save') {
-            if (this.titleScreen) { this.showMessage('Start the game before saving.'); return; }
-            if (this.dead) { this.showMessage('You can\'t save when you\'re dead!'); return; }
-            if (this.won) { this.showMessage('Your adventure is already complete. Start a new game to save.'); return; }
+            const reason = this.getSaveUnavailableReason();
+            if (reason) { this.showMessage(reason, { window: false }); return; }
         }
         const modal = this.dom.saveModal;
         this.dom.modalTitle.textContent = mode === 'save' ? 'Save Game' : 'Load Game';

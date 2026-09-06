@@ -114,6 +114,6 @@ for (const flag of written) {
 // The walkthrough proves it is reachable; this proves the awards still fund it.
 const awarded = [...(game + contentSource).matchAll(/addScore\((\d+)\)/g)]
     .reduce((sum, m) => sum + Number(m[1]), 0);
-if (awarded < content.maxScore) {
-    fail(`Score awards total ${awarded} but maxScore is ${content.maxScore}; the bar advertises unreachable points.`);
+if (!Number.isFinite(content.game.maxScore) || content.game.maxScore < 0 || awarded < content.game.maxScore) {
+    fail(`Score awards total ${awarded} but maxScore is ${content.game.maxScore}; the bar advertises unreachable points.`);
 }
