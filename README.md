@@ -21,7 +21,10 @@ Then browse to http://127.0.0.1:8080 (the server binds the loopback address expl
 | Type command + `Enter` | Classic Sierra parser command |
 | Mouse click / tap | Walk, or perform the current action in Enhanced mode |
 | Arrow keys / D-pad | Walk |
-| `F3` | Repeat the last typed command |
+| `F3` / `AGAIN` | Recall for editing / run the previous command again |
+| Page Up / Page Down | Browse the last 30 commands and return to your draft |
+| Left / Right, Home / End | Move the cursor while typing. With an empty prompt, arrows walk as usual. |
+| Backspace / Delete / Esc | Remove the previous character, delete at the cursor, or clear the line |
 | `F2` | Highlight every interactive object in the room |
 | `W` | Walk action |
 | `L` | Look action |
@@ -37,6 +40,8 @@ Then browse to http://127.0.0.1:8080 (the server binds the loopback address expl
 | `R` | Restart (after death) |
 | `F8` | Cycle text reading speed (Slow / Normal / Fast / Instant) |
 | `F10` | Toggle Classic parser / Enhanced point-and-click UI |
+
+Type `?` for help or `OBJECTS` to see the names you can use in this room. Try `X DOOR`, `PICK UP THE MOP` and `PRY DOOR WITH MOP`. Typing `USE MOP` with the handle in your inventory leaves the command ready for you to add a target. You can start typing the next command while ordinary narration is visible. Conversations keep their own controls.
 
 Classic mode is the desktop default: try commands like `LOOK`, `GET MOP`, `DRINK PUDDLE`, `USE KEYCARD ON DOOR`, `TALK TO PILOT`, `INVENTORY`, `SAVE`, and `RESTORE`. Touch-first devices default to Enhanced mode. If Classic is selected on touch hardware, the on-screen parser, D-pad, and save controls remain available. In Enhanced mode, click an inventory item to select it, then click a hotspot to use them together.
 
