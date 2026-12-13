@@ -9,7 +9,17 @@ StarSweeper.defineRooms((engine) => {
     // ========== ROOM 1: BROOM CLOSET ==========
     engine.registerRoom({
         id: 'broom_closet',
-        hint: 'You are locked in. Look around for something long and rigid you can use as a lever on the door.',
+        hint: (e) => {
+            if (e.getFlag('closet_door_open')) return 'The door is open. Head into the corridor.';
+            if (e.hasItem('mop_handle')) return ['lever',
+                'The door has a gap. Union regulations say nothing about using it.',
+                'Wedge something sturdy into the gap for leverage.',
+                'Use the mop handle on the door.'];
+            return ['mop',
+                'Which piece of equipment has survived every shift you have?',
+                'Look at the mop. Its handle is stronger than it looks.',
+                'Take the mop to get its titanium handle.'];
+        },
         name: 'Broom Closet',
         description: 'You wake up groggy in the ship\'s broom closet — your favorite napping spot, and, until recently, your finest idea. Alarms wail. Red lights flash. Something terrible has happened aboard the ISS Constellation. Typical Monday.',
         onEnter: (e) => {
