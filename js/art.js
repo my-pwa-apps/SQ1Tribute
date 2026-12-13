@@ -135,9 +135,21 @@ function alarmGlow(ctx, w, h, eng) {
 
 function alarmLight(ctx, x, y, eng) {
     const on = Math.floor(eng.animTimer / 500) % 2;
-    ctx.fillStyle = on ? '#FF5555' : '#AA0000';
-    ctx.fillRect(x, y, 22, 10);
-    ctx.fillRect(x + 2, y - 3, 18, 3);
+    // A rotating reflector inside a stepped glass dome. Keep the existing
+    // half-second pulse in sync with the light cast across the room.
+    const sweep = Math.floor(eng.animTimer / 125) % 8;
+    ctx.fillStyle = '#100f25';
+    ctx.fillRect(x - 2, y + 6, 26, 6);
+    ctx.fillStyle = '#737998';
+    ctx.fillRect(x, y + 8, 22, 2);
+    ctx.fillStyle = on ? '#de263b' : '#81112e';
+    ctx.fillRect(x, y, 22, 8);
+    ctx.fillRect(x + 2, y - 2, 18, 2);
+    ctx.fillStyle = on ? '#ff8264' : '#cc3040';
+    ctx.fillRect(x + 4, y - 2, 14, 2);
+    ctx.fillRect(x + 2 + sweep * 2, y, 4, 8);
+    ctx.fillStyle = on ? '#ffefac' : '#ff6955';
+    ctx.fillRect(x + 2 + sweep * 2, y, 2, 4);
     if (on) {
         ctx.save();
         // Clip glow to stay below y=17 (top action bar) and within canvas
