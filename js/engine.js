@@ -45,6 +45,10 @@ const SUIT_REMAP = {
 // Hoisted so the y-sort in the render loop does not allocate a comparator per frame.
 const byDepth = (a, b) => a.y - b.y;
 
+const SPEAKER_NAMES = Object.freeze({
+    bartender: 'Grix', zorthak: 'Zorthak', korvak: 'Korvak', pipz: 'Pipz', tiny: 'Tiny'
+});
+
 class GameEngine {
     constructor(gameDefinition = {}) {
         this.game = this.createGameDefinition(gameDefinition);
@@ -1859,6 +1863,8 @@ class GameEngine {
         ctx.font = '13px "Courier New"';
 
         const portraitId = opts.portrait || (this.activeDialog && this.activeDialog.phase !== 'options' ? this.activeDialog.dialogId : null);
+        const speaker = !this.itemCloseUp && Object.hasOwn(SPEAKER_NAMES, portraitId)
+            ? SPEAKER_NAMES[portraitId] : null;
         const hasPortraitOrItem = !!this.itemCloseUp || !!portraitId;
 
         // Word-wrap text to fit dialogue width
@@ -1881,14 +1887,17 @@ class GameEngine {
         const pad = 12;
         const hintH = 20;
         const boxW = maxLineW + pad * 2 + 16 + (hasPortraitOrItem ? 68 : 0);
-        const boxH = Math.max(hasPortraitOrItem ? 84 : 0, lines.length * lineH + pad * 2 + hintH);
+        const headerH = speaker ? 20 : 0;
+        const boxH = headerH + Math.max(hasPortraitOrItem ? 84 : 0, lines.length * lineH + pad * 2 + hintH);
         const boxX = opts.x !== undefined ? opts.x : Math.round((this.WIDTH - boxW) / 2);
         const boxY = opts.y !== undefined ? opts.y : Math.round((this.HEIGHT - boxH) / 2);
 
         this.textWindow = {
             text: text,
             lines: lines,
-            portrait: portraitId,
+            portrait: portraitId, speaker, headerH,
+            speech: speaker ? lines.join('') : '',
+            stillPortrait: !!speaker && this._prefersReducedMotion(),
             x: boxX, y: boxY, w: boxW, h: boxH,
             timer: 0,
             duration: opts.duration || 0, // 0 = click to dismiss
@@ -1937,6 +1946,10 @@ class GameEngine {
         if (!this.textWindow) return;
         const tw = this.textWindow;
 
+        if (tw.speaker) {
+            ctx.fillStyle = '#100e22';
+            ctx.fillRect(tw.x + 4, tw.y + 4, tw.w, tw.h);
+        }
         // AGI-style print window: white paper, black edge, red inset border.
         ctx.fillStyle = PAL.OUTLINE;
         ctx.fillRect(tw.x, tw.y, tw.w, tw.h);
@@ -1949,11 +1962,25 @@ class GameEngine {
         ctx.lineWidth = 1;
         ctx.strokeRect(tw.x + 1, tw.y + 1, tw.w - 2, tw.h - 2);
 
+        if (tw.speaker) {
+            ctx.fillStyle = '#20205e';
+            ctx.fillRect(tw.x + 8, tw.y + 8, tw.w - 16, tw.headerH);
+            ctx.font = 'bold 14px "Courier New"';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillStyle = '#ffff88';
+            ctx.fillText(tw.speaker, tw.x + 18, tw.y + 23);
+            ctx.fillStyle = '#9292ee';
+            for (let i = 0; i < 3; i++) {
+                ctx.fillRect(tw.x + 100, tw.y + 13 + 4 * i, tw.w - 118, 2);
+            }
+        }
+
         // Text (revealed a character at a time, AGI-style)
         ctx.font = 'bold 13px "Courier New"';
         ctx.fillStyle = PAL.WINDOW_INK;
         ctx.textAlign = 'left';
-        const startY = tw.y + 14 + 10;
+        const startY = tw.y + 24 + (tw.headerH || 0);
         let budget = tw.reveal;
         for (let i = 0; i < tw.lines.length; i++) {
             const line = tw.lines[i];
@@ -1970,7 +1997,7 @@ class GameEngine {
             ctx.fillStyle = blink ? PAL.WINDOW_INK : PAL.WINDOW_HINT_DIM;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('[ Click or press SPACE to continue ]', tw.x + tw.w / 2, tw.y + tw.h - 11);
+            ctx.fillText('[ Click or press SPACE to continue ]', tw.x + tw.w / 2, tw.y + tw.h - (tw.speaker ? 17 : 11));
             ctx.textBaseline = 'alphabetic';
         }
 
@@ -2117,24 +2144,27 @@ class GameEngine {
         const pId = tw.portrait;
         const boxSize = 56;
         const bx = tw.x + tw.w - boxSize - 16;
-        const by = tw.y + 14;
+        const by = tw.y + 14 + (tw.headerH || 0);
 
-        // Portrait frame
-        ctx.fillStyle = '#0a0a24';
+        // A recessed, two-tone bezel around the 50-pixel portrait.
+        ctx.fillStyle = '#151433';
         ctx.fillRect(bx, by, boxSize, boxSize);
-        ctx.strokeStyle = '#0055AA';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, boxSize, boxSize);
-        ctx.strokeStyle = '#55FFFF';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(bx + 2, by + 2, boxSize - 4, boxSize - 4);
+        ctx.fillStyle = '#9090cf';
+        ctx.fillRect(bx + 2, by + 2, boxSize - 2, boxSize - 2);
+        ctx.fillStyle = '#37376a';
+        ctx.fillRect(bx + 2, by + 2, boxSize - 4, boxSize - 4);
 
         const cx = bx + boxSize / 2;
         const cy = by + boxSize / 2;
-        const t = this.animTimer;
-        const isTalking = !this.isTextFullyRevealed();
-        const isBlinking = (Math.floor(t / 2000) % 5 === 0) && (t % 2000 < 180);
-        const mouthOpen = isTalking && (Math.floor(t / 140) % 2 === 0);
+        const t = tw.stillPortrait ? 1500 : this.animTimer;
+        const isBlinking = t % (3100 + pId.length * 127) < 120;
+        // Hold the mouth at rest during pauses and after skipping a line.
+        const letters = Math.floor(tw.reveal);
+        const speaking = !tw.stillPortrait && letters > 0 && !this.isTextFullyRevealed() &&
+            !/[.!?, ]/.test((tw.speech || tw.text)[letters - 1]);
+        const mouthOpen = speaking && Math.floor(t / 105) % 3 !== 2;
+        const emphasis = speaking && /[?!]/.test(tw.text);
+        const glint = Math.floor(t / 130) % 24;
 
         ctx.save();
         ctx.beginPath();
@@ -2170,6 +2200,13 @@ class GameEngine {
             ctx.fillStyle = '#FFFF55';
             ctx.fillRect(cx - 12, cy - 24, 4, 4);
             ctx.fillRect(cx + 8, cy - 24, 4, 4);
+            // Grix keeps his third eye on the till.
+            ctx.fillStyle = '#98ee72';
+            ctx.fillRect(cx - 11, cy - 10, 2, 8);
+            ctx.fillRect(cx - 9, cy - 14, 3, 3);
+            ctx.fillStyle = '#185333';
+            ctx.fillRect(cx + 10, cy, 2, 6);
+            ctx.fillRect(cx + 6, cy + 8, 4, 2);
             // 3 Eyes
             if (isBlinking) {
                 ctx.fillStyle = '#227722';
@@ -2184,7 +2221,8 @@ class GameEngine {
                 ctx.fillStyle = '#000000';
                 ctx.fillRect(cx - 6, cy - 4, 2, 3);
                 ctx.fillRect(cx + 4, cy - 4, 2, 3);
-                ctx.fillRect(cx - 1, cy - 10, 2, 3);
+                const glance = Math.floor(t / 1100) % 3 - 1;
+                ctx.fillRect(cx - 1 + glance, cy - 10, 2, 3);
             }
             // Mouth
             ctx.fillStyle = mouthOpen ? '#000000' : '#227722';
@@ -2220,6 +2258,15 @@ class GameEngine {
             ctx.fillStyle = '#FFAA00';
             ctx.fillRect(cx - 9, cy - 13, 7, 3);
             ctx.fillRect(cx + 2, cy - 13, 7, 3);
+            // Zorthak raises one eyebrow beneath his goggles.
+            ctx.fillStyle = '#442419';
+            ctx.fillRect(cx - 9, cy - (emphasis ? 8 : 6), 7, 2);
+            ctx.fillRect(cx + 3, cy - 6, 6, 2);
+            ctx.fillStyle = '#fff6ad';
+            if (glint < 6) {
+                ctx.fillRect(cx - 9 + glint, cy - 13, 2, 2);
+                ctx.fillRect(cx + 2 + glint, cy - 13, 2, 2);
+            }
             // Eyes
             if (isBlinking) {
                 ctx.fillStyle = '#4A2A0A';
@@ -2252,7 +2299,7 @@ class GameEngine {
             ctx.fillStyle = '#DDAA88';
             ctx.fillRect(cx - 11, cy - 11, 22, 22);
             // Grey hair
-            ctx.fillStyle = '#888899';
+            ctx.fillStyle = '#bdbde0';
             ctx.fillRect(cx - 12, cy - 16, 24, 7);
             ctx.fillRect(cx - 13, cy - 12, 3, 10);
             ctx.fillRect(cx + 10, cy - 12, 3, 10);
@@ -2261,8 +2308,15 @@ class GameEngine {
             ctx.fillRect(cx - 12, cy - 11, 24, 5);
             ctx.fillStyle = '#AA2222';
             ctx.fillRect(cx + 2, cy - 10, 4, 3);
-            // Eyes
-            if (isBlinking) {
+            // Tired eyes and a furrowed brow under Korvak's bandage.
+            ctx.fillStyle = '#af7156';
+            ctx.fillRect(cx - 10, cy + 1, 6, 2);
+            ctx.fillRect(cx + 5, cy + 1, 5, 2);
+            ctx.fillRect(cx + 8, cy + 3, 3, 6);
+            ctx.fillStyle = '#69443b';
+            ctx.fillRect(cx - 8, cy - 6, 5, 2);
+            ctx.fillRect(cx + 3, cy - 6, 5, 2);
+            if (isBlinking || (speaking && t % 1700 < 200)) {
                 ctx.fillStyle = '#553322';
                 ctx.fillRect(cx - 8, cy - 3, 5, 2);
                 ctx.fillRect(cx + 3, cy - 3, 5, 2);
@@ -2303,6 +2357,9 @@ class GameEngine {
             // Grease smudge
             ctx.fillStyle = 'rgba(60, 40, 20, 0.6)';
             ctx.fillRect(cx + 2, cy + 2, 4, 3);
+            ctx.fillStyle = '#ffe49a';
+            ctx.fillRect(cx - 10, cy - 16, 5, 2);
+            ctx.fillRect(cx - 13, cy - 14, 3, 5);
             // Big eyes
             if (isBlinking) {
                 ctx.fillStyle = '#4A2A1A';
@@ -2320,6 +2377,9 @@ class GameEngine {
                 ctx.fillRect(cx + 3, cy - 2, 2, 2);
             }
             // Mouth
+            ctx.fillStyle = '#542719';
+            ctx.fillRect(cx - 8, cy - (emphasis ? 6 : 4), 6, 2);
+            ctx.fillRect(cx + 2, cy - 4, 6, 2);
             ctx.fillStyle = mouthOpen ? '#552222' : '#AA5555';
             ctx.fillRect(cx - 4, cy + 6, 8, mouthOpen ? 4 : 2);
         } else if (pId === 'tiny') {
@@ -2357,6 +2417,12 @@ class GameEngine {
             ctx.beginPath();
             ctx.arc(cx + 7, cy - 5, 7, 0, Math.PI * 2);
             ctx.stroke();
+            // Highlight travelling across Tiny's monocle.
+            if (glint < 8) {
+                ctx.fillStyle = '#fffec5';
+                ctx.fillRect(cx + 3 + glint, cy - 8, 2, 4);
+                ctx.fillRect(cx + 5 + glint, cy - 9, 1, 2);
+            }
             // Mouth
             ctx.fillStyle = mouthOpen ? '#000000' : '#1B4F72';
             if (mouthOpen) {
@@ -2695,7 +2761,9 @@ class GameEngine {
         const r = this._getDialogBoxRect();
         if (!r) return;
 
-        // AGS-style dialog box: dark blue with border
+        ctx.fillStyle = '#100e22';
+        ctx.fillRect(r.boxX + 4, r.boxY + 4, r.boxW, r.boxH);
+        // Keep the original hit areas for mouse, touch and keyboard.
         ctx.fillStyle = '#000088';
         ctx.fillRect(r.boxX, r.boxY, r.boxW, r.boxH);
         ctx.strokeStyle = '#FFFFFF';
@@ -2715,14 +2783,19 @@ class GameEngine {
 
             // Highlight bar behind selected option
             if (isHover) {
-                ctx.fillStyle = 'rgba(80, 80, 200, 0.5)';
-                ctx.fillRect(r.boxX + 6, r.startY + i * r.lineH - 13, r.boxW - 12, r.lineH);
+                ctx.fillStyle = '#3939aa';
+                const rowY = r.startY + i * r.lineH - 14;
+                ctx.fillRect(r.boxX + 6, rowY, r.boxW - 12, r.lineH);
+                ctx.fillStyle = '#ffff55';
+                for (let step = 0; step < 4; step++) {
+                    ctx.fillRect(r.boxX + 9 + step * 2, rowY + 5 + step, 2, 8 - step * 2);
+                }
             }
 
             if (isHover) {
                 ctx.fillStyle = '#FFFF55';
             } else if (isRead) {
-                ctx.fillStyle = '#888899';
+                ctx.fillStyle = '#bdbde0';
             } else {
                 ctx.fillStyle = '#FFFFFF';
             }
