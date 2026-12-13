@@ -3,6 +3,97 @@
 // ============================================================
 
 StarSweeper.defineRooms((engine) => {
+    // 3 x 5 stencils. Each octal digit encodes one row on the 320 x 200 grid.
+    const stencil = {
+        A: '25755', B: '65656', C: '74447', D: '65556', E: '74647',
+        G: '74557', I: '72227', J: '71152', K: '55655', L: '44447', M: '57755',
+        N: '57555', O: '75557', P: '75744', R: '75655', S: '74717',
+        T: '72222', U: '55557', Y: '55222', '3': '71317', '6': '74757', '-': '00700', ' ': '00000'
+    };
+
+    function shipSign(ctx, x, y, lines, width, slope = 0) {
+        const height = 4 + lines.length * 12;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.transform(1, slope, 0, 1, 0, 0);
+        ctx.fillStyle = '#819cb2';
+        ctx.fillRect(0, 2, width, height);
+        ctx.fillStyle = '#0c162e';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#baf6ff';
+        // Step whole letters along the slope so individual pixels stay square.
+        ctx.transform(1, -slope, 0, 1, 0, 0);
+        lines.forEach((line, i) => {
+            const start = Math.round((width - line.length * 8 + 2) / 4) * 2;
+            for (let j = 0; j < line.length; j++) {
+                const glyph = stencil[line[j]];
+                const left = start + j * 8;
+                const top = 4 + i * 12 + 2 * Math.round((left + 3) * slope / 2);
+                for (let row = 0; row < 5; row++) {
+                    for (let col = 0; col < 3; col++) {
+                        if (glyph[row] & (4 >> col)) {
+                            ctx.fillRect(left + col * 2, top + row * 2, 2, 2);
+                        }
+                    }
+                }
+            }
+        });
+        ctx.restore();
+    }
+
+    function shipDeck(ctx, closet) {
+        const back = closet ? 276 : 256;
+        const rows = closet ? [294, 338, 394] : [278, 316, 376];
+        ctx.save();
+        // Bevels converge toward the far bulkhead. Keep the walking lane clear.
+        for (const side of [-1, 1]) {
+            for (let y = back; y < 400; y += 2) {
+                const depth = (y - back) / (400 - back);
+                const x = 320 + side * 2 * Math.round(32 + depth * 65);
+                ctx.fillStyle = '#21243c';
+                ctx.fillRect(x - 2, y, 4, 2);
+                ctx.fillStyle = '#646886';
+                ctx.fillRect(x + 2, y, 2, 2);
+            }
+        }
+        for (const y of rows) {
+            const edge = closet ? Math.round((400 - y) * 0.88) * 2 : 0;
+            ctx.fillStyle = '#23253e';
+            ctx.fillRect(edge, y, 640 - edge * 2, 2);
+            ctx.fillStyle = '#626581';
+            ctx.fillRect(edge, y + 2, 640 - edge * 2, 2);
+        }
+        // Recessed safety sill with alternating diagonal paint.
+        const half = closet ? 54 : 42;
+        ctx.fillStyle = '#10132a';
+        ctx.fillRect(318 - half, back - 2, half * 2 + 4, 12);
+        for (let x = 320 - half; x < 320 + half; x += 12) {
+            for (let i = 0; i < 4; i++) {
+                ctx.fillStyle = i === 0 ? '#fff29b' : '#db9132';
+                ctx.fillRect(x + 6 - 2 * i, back + i * 2, 6, 2);
+            }
+        }
+        ctx.restore();
+    }
+
+    function bulkhead(ctx, x, top, bottom) {
+        ctx.save();
+        ctx.fillStyle = '#101126';
+        ctx.fillRect(x, top, 18, bottom - top);
+        ditherRect(ctx, x + 2, top, 12, bottom - top, '#384267', '#53638a', 2);
+        ctx.fillStyle = '#879abe';
+        ctx.fillRect(x + 2, top, 2, bottom - top);
+        for (const y of [top + 8, bottom - 30]) {
+            ctx.fillStyle = '#242843';
+            ctx.fillRect(x - 2, y, 22, 18);
+            ctx.fillStyle = '#6579a1';
+            ctx.fillRect(x, y, 18, 4);
+            ctx.fillStyle = '#a4faff';
+            ctx.fillRect(x + 4, y + 8, 10, 4);
+        }
+        ctx.restore();
+    }
+
     const scoopPuddle = (e) => e.showMessage('You cup your hands and try to scoop up the purple goo. It slips through your fingers and leaves them tingling. And slightly purple. That\'ll wash out. Probably.');
     const drinkPuddle = (e) => e.die('Against every warning label you\'ve ever cleaned off a bottle, you drink the glowing purple fluid. You have approximately four seconds to appreciate your life choices before you dissolve into a slightly-more-purple puddle. Congratulations: you are now the mess you were meant to clean.');
     const puddleVerbs = { drink: drinkPuddle, touch: scoopPuddle };
@@ -86,6 +177,8 @@ StarSweeper.defineRooms((engine) => {
             ctx.moveTo(105, 340); ctx.lineTo(535, 340); ctx.lineTo(640, 400); ctx.lineTo(0, 400);
             ctx.closePath(); ctx.fill();
 
+            bulkhead(ctx, 242, 54, 274);
+            bulkhead(ctx, 380, 54, 274);
             // Ceiling pipes
             ctx.fillStyle = '#505065';
             ctx.fillRect(0, 0, w, 8);
@@ -267,6 +360,9 @@ StarSweeper.defineRooms((engine) => {
             });
 
             // Mop & bucket — stands on the floor, whose edge at this x is y~319
+            ctx.fillStyle = '#22243e';
+            ctx.fillRect(460, 316, 64, 8);
+            ctx.fillRect(448, 320, 62, 6);
             ctx.fillStyle = '#606575';
             ctx.beginPath();
             ctx.moveTo(480, 289); ctx.lineTo(470, 319); ctx.lineTo(525, 319); ctx.lineTo(515, 289);
@@ -281,8 +377,12 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillRect(474, 299, 46, 3);
             if (!eng.getFlag('has_mop_handle')) {
                 // Full mop with handle
+                ctx.fillStyle = '#281c30';
+                ctx.fillRect(500, 172, 10, 142);
                 ctx.fillStyle = '#AA8844';
                 ctx.fillRect(503, 174, 4, 145);
+                ctx.fillStyle = '#ffe299';
+                ctx.fillRect(504, 174, 2, 138);
                 ctx.fillStyle = '#CCCCAA';
                 ctx.fillRect(494, 312, 22, 10);
                 ctx.fillStyle = '#BBBB99';
@@ -303,12 +403,39 @@ StarSweeper.defineRooms((engine) => {
                 // Door forced open - corridor visible through gap
                 ctx.fillStyle = '#2a1a1a';
                 ctx.fillRect(270, 60, 100, 215);
+                // A narrow view of Deck 3 behind the jammed panels.
+                ctx.fillStyle = '#17192c';
+                ctx.fillRect(276, 66, 88, 164);
+                ctx.fillStyle = '#414567';
+                ctx.fillRect(290, 90, 60, 140);
+                ditherRect(ctx, 294, 94, 52, 132, '#292a48', '#353654', 2);
+                ctx.fillStyle = '#14172a';
+                for (const x of [280, 350]) {
+                    ctx.fillRect(x, 90, 10, 140);
+                    ctx.fillRect(x, 78, 10, 8);
+                }
+                shipSign(ctx, 294, 114, ['DECK 3'], 52);
+                ctx.fillStyle = '#131528';
+                ctx.fillRect(298, 166, 44, 32);
+                ctx.fillStyle = '#505576';
+                for (let y = 168; y < 196; y += 6) ctx.fillRect(300, y, 40, 2);
+                ctx.fillStyle = Math.floor(eng.animTimer / 500) % 2 ? '#ffb37c' : '#c13842';
+                ctx.fillRect(300, 78, 40, 4);
+                ctx.fillRect(282, 212, 6, 4);
+                ctx.fillRect(352, 212, 6, 4);
                 // Red emergency glow from corridor
                 ctx.fillStyle = 'rgba(180,40,40,0.25)';
                 ctx.fillRect(275, 66, 90, 203);
                 // Corridor floor visible
                 ctx.fillStyle = '#3a3a50';
                 ctx.fillRect(275, 230, 90, 39);
+                ctx.fillStyle = '#191b34';
+                for (let y = 230; y < 268; y += 2) {
+                    const inset = Math.round((y - 230) / 4) * 2;
+                    ctx.fillRect(300 - inset, y, 2, 2);
+                    ctx.fillRect(338 + inset, y, 2, 2);
+                }
+                ctx.fillRect(276, 244, 88, 2);
                 // Door panels shoved aside
                 ctx.fillStyle = '#4e5e72';
                 ctx.fillRect(263, 60, 14, 215);
@@ -346,12 +473,7 @@ StarSweeper.defineRooms((engine) => {
                 // Small gap showing jam
                 ctx.fillStyle = '#1a1a2a';
                 ctx.fillRect(270, 140, 2, 20);
-                // Label on closed door
-                ctx.font = '10px "Courier New"';
-                ctx.fillStyle = '#8899AA';
-                ctx.fillText('SUPPLY', 283, 118);
-                ctx.fillText('CLOSET', 283, 130);
-                ctx.fillText('J-6', 297, 148);
+                shipSign(ctx, 286, 104, ['SUPPLY', 'CLOSET', 'J-6'], 68);
             }
 
             // Alarm (only when ship is under attack)
@@ -369,9 +491,7 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillRect(350, 159, 4, 4);
             }
 
-            // Quiet floor plates preserve depth without competing with props.
-            ctx.fillStyle = '#4a4a60';
-            ctx.fillRect(105, 339, 430, 2);
+            shipDeck(ctx, true);
             // Floor drain
             ctx.fillStyle = '#2a2a40';
             ctx.fillRect(350, 310, 30, 20);
@@ -842,7 +962,20 @@ StarSweeper.defineRooms((engine) => {
             ctx.moveTo(0, 275); ctx.lineTo(200, 255); ctx.lineTo(440, 255); ctx.lineTo(640, 275);
             ctx.lineTo(640, 400); ctx.lineTo(0, 400);
             ctx.closePath(); ctx.fill();
-
+            shipDeck(ctx, false);
+            bulkhead(ctx, 200, 56, 254);
+            bulkhead(ctx, 422, 56, 254);
+            // Fluorescent tubes inset in the ceiling, with dark retaining clips.
+            for (const x of [180, 364]) {
+                ctx.fillStyle = '#090e24';
+                ctx.fillRect(x, 20, 96, 14);
+                ctx.fillStyle = '#5487a8';
+                ctx.fillRect(x + 4, 22, 88, 8);
+                ctx.fillStyle = '#baf6ff';
+                ctx.fillRect(x + 6, 24, 84, 4);
+                ctx.fillStyle = '#252b49';
+                for (const offset of [12, 80]) ctx.fillRect(x + offset, 20, 4, 12);
+            }
             // Perspective helpers for corridor walls
             // Left wall: top (0,0)→(200,55), bottom (0,275)→(200,255)
             const lTop = (x) => x * 0.275;
@@ -907,20 +1040,7 @@ StarSweeper.defineRooms((engine) => {
             ctx.moveTo(60, 93); ctx.lineTo(60, 268);
             ctx.stroke();
             ctx.lineWidth = 1;
-            // Lab label — skewed onto the door plane (top edge drops 13px over 80px).
-            // Anchored clear of the near conduit that frames the left edge.
-            ctx.save();
-            ctx.translate(38, 134);
-            ctx.transform(1, 0.1625, 0, 1, 0, 0);
-            ctx.fillStyle = '#26323e';
-            ctx.fillRect(-2, -10, 62, 26);
-            ctx.fillStyle = '#1a232c';
-            ctx.fillRect(-2, 14, 62, 2);
-            ctx.font = 'bold 11px "Courier New"';
-            ctx.fillStyle = '#9CC4E4';
-            ctx.fillText('SCIENCE', 0, 0);
-            ctx.fillText('  LAB', 0, 12);
-            ctx.restore();
+            shipSign(ctx, 28, 120, ['SCIENCE', 'LAB'], 64, 0.16);
 
             // Pod bay door (right wall — perspective trapezoid)
             // Right wall runs (640,0)→(440,55)→(440,255)→(640,275)
@@ -943,19 +1063,7 @@ StarSweeper.defineRooms((engine) => {
             ctx.moveTo(580, 93); ctx.lineTo(580, 268);
             ctx.stroke();
             ctx.lineWidth = 1;
-            // Pod label — mirror skew of the lab door
-            ctx.save();
-            ctx.translate(550, 132);
-            ctx.transform(1, -0.1625, 0, 1, 0, 0);
-            ctx.fillStyle = '#26323e';
-            ctx.fillRect(-2, -10, 62, 26);
-            ctx.fillStyle = '#1a232c';
-            ctx.fillRect(-2, 14, 62, 2);
-            ctx.font = 'bold 11px "Courier New"';
-            ctx.fillStyle = '#9CC4E4';
-            ctx.fillText('ESCAPE', 0, 0);
-            ctx.fillText(' PODS', 0, 12);
-            ctx.restore();
+            shipSign(ctx, 548, 124, ['ESCAPE', 'PODS'], 64, -0.16);
             // Keycard reader — on wall next to door
             ctx.fillStyle = eng.getFlag('pod_bay_unlocked') ? '#22AA22' : '#AA2222';
             ctx.fillRect(534, 170, 6, 10);
@@ -981,17 +1089,7 @@ StarSweeper.defineRooms((engine) => {
             ctx.beginPath();
             ctx.moveTo(490, 142); ctx.lineTo(516, 138); ctx.lineTo(516, 194); ctx.lineTo(490, 193);
             ctx.closePath(); ctx.fill();
-            // Engine room label — skewed onto the recessed door plane
-            ctx.save();
-            ctx.translate(472, 178);
-            ctx.transform(1, -0.161, 0, 1, 0, 0);
-            ctx.fillStyle = '#242c36';
-            ctx.fillRect(-2, -8, 44, 22);
-            ctx.font = 'bold 9px "Courier New"';
-            ctx.fillStyle = '#9CC4E4';
-            ctx.fillText('ENGINE', 0, 0);
-            ctx.fillText('  ROOM', 0, 11);
-            ctx.restore();
+            shipSign(ctx, 466, 168, ['ENGINE', 'ROOM'], 52, -0.16);
 
             // Supply Closet door (back wall)
             ctx.fillStyle = '#4a5e70';
@@ -1005,13 +1103,7 @@ StarSweeper.defineRooms((engine) => {
             ctx.moveTo(321, 121); ctx.lineTo(321, 249);
             ctx.stroke();
             ctx.lineWidth = 1;
-            // Closet label
-            ctx.fillStyle = '#556688';
-            ctx.font = '8px "Courier New"';
-            ctx.textAlign = 'center';
-            ctx.fillText('SUPPLY', 321, 155);
-            ctx.fillText('CLOSET', 321, 165);
-            ctx.textAlign = 'left';
+            shipSign(ctx, 294, 142, ['SUPPLY', 'CLOSET'], 54);
             // Door handle
             ctx.fillStyle = '#888888';
             ctx.fillRect(310, 190, 4, 8);
@@ -1041,12 +1133,7 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillStyle = '#333333';
             ctx.fillRect(extX + 3, extYBase - 7, 4, 4);
 
-            // Deck number sign (back wall)
-            ctx.fillStyle = '#334466';
-            ctx.fillRect(300, 70, 40, 18);
-            ctx.fillStyle = '#AABBDD';
-            ctx.font = '10px "Courier New"';
-            ctx.fillText('DECK 3', 303, 83);
+            shipSign(ctx, 292, 72, ['DECK 3'], 56);
 
             // Pipe along ceiling
             ctx.fillStyle = '#3a3a5e';
