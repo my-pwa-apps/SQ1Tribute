@@ -131,6 +131,10 @@ class GameEngine {
         this.classicMode = this.loadInterfacePreference() !== 'enhanced';
         this.commandLine = '';
         this.lastCommand = '';
+        this.commandCursor = 0;
+        this.commandHistory = [];
+        this.historyIndex = 0;
+        this.historyDraft = '';
         this.parserPrompt = '>';
 
         // Arrow key state
@@ -471,11 +475,18 @@ class GameEngine {
                 this.dismissTextWindow();
                 return;
             }
+            if (this.classicMode && this.textWindow && !this.dead && !this.won &&
+                (e.key.length === 1 || ['F3', 'PageUp', 'PageDown', 'Backspace', 'Delete'].includes(e.key))) {
+                // A new command may replace narration, never a conversation.
+                if (this.activeDialog || this.itemCloseUp) return;
+                this.completeTextReveal();
+                this.dismissTextWindow();
+            }
+            if (this.handleClassicKey(e)) return;
             if (e.key.startsWith('Arrow')) {
                 e.preventDefault();
                 if (!this.textWindow && !this.dead && !this.won) this.keysDown[e.key] = true;
             }
-            if (this.handleClassicKey(e)) return;
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                 e.preventDefault();
             }
@@ -542,10 +553,9 @@ class GameEngine {
                 if (this.titleScreen || this.dead || this.won || this.cutscene || this.sequence || this.activeDialog) return;
                 const command = this.dom.touchParserInput.value.trim();
                 if (!command) return;
-                if (this.normalizeParserText(command) !== 'again') this.lastCommand = command;
-                this.commandLine = '';
                 this.dom.touchParserInput.value = '';
-                this.executeParserCommand(command);
+                this.submitClassicCommand(command);
+                this.dom.touchParserInput.value = this.commandLine;
                 this.dom.touchParserInput.focus();
             });
         }
@@ -596,41 +606,63 @@ class GameEngine {
         }
     }
 
+    submitClassicCommand(command) {
+        if (this.normalizeParserText(command) !== 'again') {
+            this.lastCommand = command;
+            if (this.commandHistory.at(-1) !== command) this.commandHistory.push(command);
+            if (this.commandHistory.length > 30) this.commandHistory.shift();
+        }
+        this.historyIndex = this.commandHistory.length;
+        this.historyDraft = '';
+        this.commandLine = '';
+        this.commandCursor = 0;
+        this.executeParserCommand(command);
+    }
+
     handleClassicKey(e) {
         if (!this.classicMode || this.dom.saveModal.classList.contains('open')) return false;
-        if (this.dead || this.won || this.titleScreen) return false;
+        if (this.dead || this.won || this.titleScreen || this.textWindow) return false;
         if (e.ctrlKey || e.altKey || e.metaKey) return false;
+        const key = e.key;
+        const line = this.commandLine;
+        const pos = this.commandCursor;
+        const history = this.commandHistory;
 
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            const command = this.commandLine.trim();
-            if (command) {
-                if (this.normalizeParserText(command) !== 'again') this.lastCommand = command;
-                this.commandLine = '';
-                this.executeParserCommand(command);
-            }
-            return true;
-        }
-        if (e.key === 'Backspace') {
-            e.preventDefault();
-            this.commandLine = this.commandLine.slice(0, -1);
-            return true;
-        }
-        if (e.key === 'F3') {
-            e.preventDefault();
-            this.commandLine = this.lastCommand;
-            return true;
-        }
-        if (e.key === 'Escape') {
+        if (key === 'Enter') {
+            if (line.trim()) this.submitClassicCommand(line.trim());
+        } else if (key === 'F3' || key === 'PageUp' || key === 'PageDown') {
+            if (this.historyIndex === history.length) this.historyDraft = line;
+            const next = key === 'F3' ? history.length - 1
+                : this.historyIndex + (key === 'PageUp' ? -1 : 1);
+            this.historyIndex = Math.max(0, Math.min(history.length, next));
+            this.commandLine = (history[this.historyIndex] ?? this.historyDraft).toUpperCase();
+            this.commandCursor = this.commandLine.length;
+        } else if (key === 'Escape') {
             this.commandLine = '';
+            this.commandCursor = 0;
+            this.historyIndex = history.length;
+        } else if (key === 'Backspace' || key === 'Delete') {
+            const start = pos - (key === 'Backspace' ? 1 : 0);
+            if (start >= 0) {
+                this.commandLine = line.slice(0, start) + line.slice(start + 1);
+                this.commandCursor = start;
+            }
+        } else if (line && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) {
+            if (key === 'Home') this.commandCursor = 0;
+            if (key === 'End') this.commandCursor = line.length;
+            if (key === 'ArrowLeft') this.commandCursor = Math.max(0, pos - 1);
+            if (key === 'ArrowRight') this.commandCursor = Math.min(line.length, pos + 1);
+        } else if (key.length === 1 && !/[\r\n\t]/.test(key)) {
+            const insert = key.toUpperCase();
+            if (line.length + insert.length <= 64) {
+                this.commandLine = line.slice(0, pos) + insert + line.slice(pos);
+                this.commandCursor += insert.length;
+            }
+        } else {
             return false;
         }
-        if (e.key.length === 1 && !e.key.match(/[\r\n\t]/)) {
-            e.preventDefault();
-            if (this.commandLine.length < 64) this.commandLine += e.key.toUpperCase();
-            return true;
-        }
-        return false;
+        e.preventDefault();
+        return true;
     }
 
     toggleInterfaceMode() {
@@ -1383,7 +1415,19 @@ class GameEngine {
     executeParserCommand(rawCommand) {
         if (this.sequence) return;
         const original = rawCommand.trim();
-        const command = this.normalizeParserText(original);
+        // Preserve the roles of the two nouns before removing filler words.
+        const phrase = original.toLowerCase().replace(/\s+/g, ' ').replace(/^please /, '');
+        const pair = phrase.match(/^(open|unlock|pry|use|combine) (.+?) with (.+)$/)
+            || phrase.match(/^(give|hand|offer) (.+?) to (.+)$/)
+            || phrase.match(/^(insert|put) (.+?) (?:into|in|on) (.+)$/);
+        let command = this.normalizeParserText(original);
+        if (pair) {
+            const reverse = ['open', 'unlock', 'pry'].includes(pair[1]);
+            const tool = this.normalizeParserText(pair[reverse ? 3 : 2]);
+            const target = this.normalizeParserText(pair[reverse ? 2 : 3]);
+            if (tool && target) command = 'use ' + tool + ' on ' + target;
+        }
+        if (original === '?') command = 'help';
         if (!command) return;
 
         if (command === 'again') {
@@ -1394,8 +1438,14 @@ class GameEngine {
             }
             return;
         }
+        if (['objects', 'nouns'].includes(command)) {
+            const names = this.rooms[this.currentRoomId]?.hotspots
+                ?.filter(h => !h.hidden && h.name).map(h => h.name) || [];
+            this.showMessage(names.length ? 'Here: ' + [...new Set(names)].join(', ') : 'Nothing stands out here.');
+            return;
+        }
         if (['help', 'commands'].includes(command)) {
-            this.showMessage('Try LOOK, GET object, USE object ON object, TALK TO person, INVENTORY, HINT, SAVE, RESTORE. F8 sets text speed, F10 toggles enhanced mode.');
+            this.showMessage('LOOK or L, X object, GET object, USE item ON target, TALK TO person. OBJECTS lists names here. I shows inventory. HINT, SAVE, RESTORE. F3 recalls, AGAIN repeats. PgUp/PgDn browse history.');
             return;
         }
         if (command === 'ask for a raise') {
@@ -1514,7 +1564,7 @@ class GameEngine {
 
         const parsed = this.parseVerbPhrase(command);
         if (!parsed) {
-            this.showMessage(this.parserConfusion(command));
+            this.showMessage(this.parserConfusion(command) + ' Type HELP for commands.');
             return;
         }
 
@@ -1526,6 +1576,7 @@ class GameEngine {
         if (parsed.verb === 'walk') {
             const target = this.findParserHotspot(parsed.object);
             if (target && target.isExit) {
+                this.setAction('walk');
                 this.handleClick(target.x + target.w / 2, target.y + target.h / 2);
             } else {
                 this.showMessage("You'll have to steer your feet yourself.");
@@ -1537,13 +1588,14 @@ class GameEngine {
             const item = this.findParserItem(parsed.instrument);
             const hotspot = this.findParserHotspot(parsed.object);
             if (!item) {
-                this.showMessage("You don't have that.");
+                this.showMessage(`You don't have ${parsed.instrument}. Type I for inventory.`);
                 return;
             }
             if (!hotspot) {
-                this.showMessage("You don't see that here.");
+                this.showMessage(this.parserCantSee(parsed.object));
                 return;
             }
+            if (this.classicMode && this.selectedItem === item.id) this.setAction('walk');
             if (hotspot.useItem) hotspot.useItem(this, item.id);
             else {
                 const useItemSnarks = [
@@ -1561,9 +1613,12 @@ class GameEngine {
         if (parsed.verb === 'use') {
             const item = this.findParserItem(parsed.object);
             if (item) {
-                this.selectedItem = item.id;
                 this.setAction('use');
                 this.selectedItem = item.id;
+                if (this.classicMode) {
+                    this.commandLine = 'USE ' + item.name.toUpperCase() + ' ON ';
+                    this.commandCursor = this.commandLine.length;
+                }
                 this.showMessage(`Use ${item.name} on what?`);
                 return;
             }
@@ -1609,7 +1664,7 @@ class GameEngine {
     }
 
     parserCantSee(objectName) {
-        return `You don't see any ${objectName} here. If it is invisible, it is also unhelpful.`;
+        return `I can't find "${objectName}" here. Try OBJECTS or I for inventory.`;
     }
 
     normalizeParserText(text) {
@@ -1636,16 +1691,15 @@ class GameEngine {
 
     parseVerbPhrase(command) {
         const verbAliases = {
-            look: 'look', examine: 'look', inspect: 'look', read: 'look', search: 'look', smell: 'look', listen: 'look', check: 'look', peer: 'look', view: 'look', peek: 'look', scan: 'look',
+            x: 'look', l: 'look', look: 'look', examine: 'look', inspect: 'look', read: 'look', search: 'look', smell: 'look', listen: 'look', check: 'look', peer: 'look', view: 'look', peek: 'look', scan: 'look',
             get: 'get', take: 'get', grab: 'get', pick: 'get', pickup: 'get', steal: 'get', acquire: 'get', collect: 'get', retrieve: 'get', snag: 'get', pocket: 'get', obtain: 'get',
             talk: 'talk', speak: 'talk', ask: 'talk', chat: 'talk', converse: 'talk', hail: 'talk', greet: 'talk', question: 'talk', interview: 'talk',
             use: 'use', open: 'use', unlock: 'use', pry: 'use', cut: 'use', push: 'use', press: 'use', touch: 'use', drink: 'use', eat: 'use', shoot: 'use', fire: 'use', activate: 'use', apply: 'use', insert: 'use', operate: 'use', turn: 'use', switch: 'use', pull: 'use', flip: 'use',
             go: 'walk', walk: 'walk', enter: 'walk', run: 'walk', step: 'walk', move: 'walk', climb: 'walk', travel: 'walk', head: 'walk'
         };
         const words = command.split(' ');
-        let verb = verbAliases[words[0]];
-        if (!verb && words[0] === 'pick' && words[1] === 'up') {
-            verb = 'get';
+        const verb = Object.hasOwn(verbAliases, words[0]) ? verbAliases[words[0]] : null;
+        if (words[0] === 'pick' && words[1] === 'up') {
             words.splice(1, 1);
         }
         if (!verb) return null;
@@ -1681,15 +1735,19 @@ class GameEngine {
     }
 
     findParserItem(name) {
+        let best = null, bestScore = 0;
         const target = this.normalizeParserText(name);
         for (const id of this.inventory) {
             const item = this.items[id];
             if (!item) continue;
             const itemName = this.normalizeParserText(item.name || id);
             const score = this.parserMatchScore(target, itemName, id.replace(/_/g, ' '));
-            if (score > 0) return { id, ...item };
+            if (score > bestScore) {
+                best = { id, ...item };
+                bestScore = score;
+            }
         }
-        return null;
+        return best;
     }
 
     parserMatchScore(target, name, description) {
@@ -3370,12 +3428,20 @@ class GameEngine {
         ctx.stroke();
         ctx.font = 'bold 14px "Courier New"';
         ctx.fillStyle = '#FFFFFF';
-        const cursor = Math.floor(this.animTimer / 350) % 2 ? '_' : ' ';
-        ctx.fillText(`${this.parserPrompt} ${this.commandLine}${cursor}`, 10, y);
-        ctx.font = '9px "Courier New"';
-        ctx.fillStyle = '#AAAAAA';
-        ctx.textAlign = 'right';
-        ctx.fillText('F3=again  F5=save  F7=restore  F10=enhanced  HINT=clue', this.WIDTH - 10, this.HEIGHT - 8);
+        ctx.textAlign = 'left';
+        const prompt = this.parserPrompt + ' ';
+        ctx.fillText(prompt + this.commandLine, 10, y);
+        if (Math.floor(this.animTimer / 350) % 2 === 0) {
+            const before = prompt + this.commandLine.slice(0, this.commandCursor);
+            ctx.fillStyle = '#ffff55';
+            ctx.fillRect(10 + Math.round(ctx.measureText(before).width), y + 2, 8, 2);
+        }
+        ctx.font = '12px "Courier New"';
+        ctx.fillStyle = '#aaaaff';
+        const guide = this.commandLine
+            ? 'Left/Right: edit   Home/End   Esc: clear   PgUp/PgDn: history   Enter: run'
+            : 'HELP   OBJECTS   I: inventory   HINT   F3: recall   PgUp/PgDn: history   F10: mode';
+        ctx.fillText(guide, 10, this.HEIGHT - 6);
         ctx.textAlign = 'left';
     }
 
