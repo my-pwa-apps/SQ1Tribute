@@ -4121,21 +4121,42 @@ class GameEngine {
             // Built from the same rectangles as the front/back views so the
             // character reads as the same person in profile.
             const py = y - walkBob;
-            const stridePix = walking ? stride * 2.5 * s : 0;       // hip-to-foot offset
-            const liftPix = walking ? Math.max(0, lift) * 2 * s : 0; // toe-off lift on near leg
-            const armPix = walking ? -stride * 2.5 * s : 0;         // arm swings opposite leg
-            // 'd' is the forward direction in pixels per logical x-unit (so we
-            // can write coordinates in a +x = forward layout regardless of facing).
+            // Footstep sounds land on frames 0 and 3. At each contact one
+            // heel is forward and the other is just about to leave the deck.
             const d = dir * s;
+            const stridePix = walking ? lift * 2.8 * d : 0;
+            const armPix = -stridePix;
 
-            // Far leg (back) — the planted leg: its foot stays on the ground
-            // line while the body bobs, so the leg lengthens instead.
-            ctx.fillStyle = '#999999';
-            ctx.fillRect(x - 0.6 * d, py - 3 * s, 2.2 * d, (y + 9 * s) - (py - 3 * s));
-            ctx.fillStyle = '#1A1A1A';
-            ctx.fillRect(x - 1.4 * d - stridePix * 0.4, y + 9 * s, 3.8 * d, 3 * s);
-            ctx.fillStyle = '#0A0A0A';
-            ctx.fillRect(x - 1.4 * d - stridePix * 0.4, y + 11 * s, 3.8 * d, 1 * s);
+            const drawLeg = (near) => {
+                const phase = near ? 1 : -1;
+                const raised = walking ? Math.max(0, -phase * stride) : 0;
+                const hip = x + (walking ? 0.3 : (near ? 1.2 : -0.6)) * d;
+                const ankle = hip + phase * stridePix;
+                const knee = (hip + ankle) / 2 + raised * 1.6 * d;
+                const bootY = y + (9 - raised * 2.2) * s;
+                // Overlapping strips keep the trouser cuff attached to the boot.
+                for (let i = 0; i < 6; i++) {
+                    const t = (i % 3) / 3;
+                    const legX = i < 3 ? hip + (knee - hip) * t : knee + (ankle - knee) * t;
+                    const top = py - 3 * s;
+                    const step = (bootY - top) / 6;
+                    ctx.fillStyle = near ? '#AAAAAA' : '#777788';
+                    ctx.fillRect(legX, top + i * step, 2.2 * d, step + 0.3 * s);
+                    if (near) {
+                        ctx.fillStyle = i === 3 ? '#777788' : '#CCCCCC';
+                        ctx.fillRect(legX + 0.5 * d, top + i * step, d, step);
+                    }
+                }
+                ctx.fillStyle = near ? '#222222' : '#1A1A1A';
+                ctx.fillRect(ankle - 0.8 * d, bootY, 3 * d, 2 * s);
+                ctx.fillRect(ankle + 2.2 * d, bootY + s, d, s);
+                ctx.fillStyle = '#111111';
+                ctx.fillRect(ankle - 0.8 * d, bootY + 2 * s, 4 * d, s);
+                ctx.fillStyle = near ? '#777788' : '#555555';
+                ctx.fillRect(ankle + 1.5 * d, bootY + s, 1.5 * d, 0.6 * s);
+                return raised * 2.2 * s;
+            };
+            drawLeg(false);
 
             // Far arm (back) — peeks behind torso, swings opposite the near leg
             ctx.fillStyle = '#CCCCCC';
@@ -4177,27 +4198,15 @@ class GameEngine {
             ctx.fillStyle = '#5555FF';
             ctx.fillRect(x - 3.6 * d, py - 1.4 * s, 1.5 * d, 2.4 * s);
 
-            // Near leg (front) — strides forward/back with the cycle. Anchored to
-            // the ground reference so the foot plants whenever it is not lifted.
-            ctx.fillStyle = '#AAAAAA';
-            ctx.fillRect(x + 1.2 * d, py - 3 * s, 2.2 * d, (y + 9 * s - liftPix) - (py - 3 * s));
-            ctx.fillStyle = '#CCCCCC';
-            ctx.fillRect(x + 1.6 * d, py - 2 * s, 0.9 * d, (y + 8 * s - liftPix) - (py - 2 * s));
-            // Near boot
-            ctx.fillStyle = '#222222';
-            ctx.fillRect(x + 0.4 * d + stridePix, y + 9 * s - liftPix, 3.8 * d, 3 * s);
-            ctx.fillStyle = '#111111';
-            ctx.fillRect(x + 0.4 * d + stridePix, y + 11 * s - liftPix, 3.8 * d, 1 * s);
-            ctx.fillStyle = '#555555';
-            ctx.fillRect(x + 1 * d + stridePix, y + 9 * s - liftPix, 1.8 * d, 0.8 * s);
+            const liftPix = drawLeg(true);
 
-            // Near arm — swings opposite the near leg
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(x + 2 * d + armPix * 0.4, py - 14.4 * s, 2 * d, 10 * s);
-            // Cuff
+            // The sleeve pivots at the shoulder and leads into the glove.
+            for (let i = 0; i < 5; i++) {
+                ctx.fillStyle = i === 4 ? '#CCCCCC' : '#FFFFFF';
+                ctx.fillRect(x + 2 * d + armPix * i / 4, py + (2 * i - 14.4) * s, 2 * d, 2.3 * s);
+            }
             ctx.fillStyle = '#555555';
-            ctx.fillRect(x + 2 * d + armPix * 0.4, py - 5 * s, 2 * d, 0.9 * s);
-            // Hand
+            ctx.fillRect(x + 2 * d + armPix, py - 5 * s, 2 * d, 0.9 * s);
             ctx.fillStyle = '#66CCCC';
             ctx.fillRect(x + 2 * d + armPix, py - 4.1 * s, 2 * d, 2.2 * s);
 
