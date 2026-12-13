@@ -115,49 +115,77 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillStyle = '#e0b070';
             ctx.fillRect(0, 150, w, 52);
 
-            // Distant mesas and mountains. Aerial perspective: the furthest range
-            // sits closest to the haze colour and the nearest range carries the
-            // full-strength earth tone, so depth reads without any outline.
-            ctx.fillStyle = '#D8A468';
-            ctx.beginPath();
-            ctx.moveTo(0, 179); ctx.lineTo(40, 160); ctx.lineTo(88, 166); ctx.lineTo(132, 148);
-            ctx.lineTo(190, 170); ctx.lineTo(244, 156); ctx.lineTo(304, 176); ctx.lineTo(360, 150);
-            ctx.lineTo(424, 166); ctx.lineTo(492, 146); ctx.lineTo(560, 168); ctx.lineTo(640, 154);
-            ctx.lineTo(640, 196); ctx.lineTo(0, 196); ctx.closePath(); ctx.fill();
-            ditherRect(ctx, 0, 150, w, 22, '#D8A468', '#e0b070', 2);
-            ctx.fillStyle = '#B87038';
-            ctx.beginPath();
-            ctx.moveTo(0, 183); ctx.lineTo(42, 166); ctx.lineTo(92, 172); ctx.lineTo(134, 154);
-            ctx.lineTo(192, 176); ctx.lineTo(246, 162); ctx.lineTo(306, 181); ctx.lineTo(362, 156);
-            ctx.lineTo(424, 172); ctx.lineTo(494, 152); ctx.lineTo(560, 174); ctx.lineTo(640, 160);
-            ctx.lineTo(640, 201); ctx.lineTo(0, 201); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = '#AA5500';
-            ctx.beginPath();
-            ctx.moveTo(0, 190); ctx.lineTo(58, 180); ctx.lineTo(120, 186); ctx.lineTo(178, 176);
-            ctx.lineTo(250, 188); ctx.lineTo(322, 179); ctx.lineTo(400, 190); ctx.lineTo(470, 178);
-            ctx.lineTo(548, 189); ctx.lineTo(640, 181);
-            ctx.lineTo(640, 204); ctx.lineTo(0, 204); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = '#FFAA00';
-            ctx.fillRect(0, 197, w, 6);
-
-            // Sand field. Wavy dithered dune bodies rather than ruled stripes, which
-            // previously read as colour banding instead of terrain.
-            ctx.fillStyle = '#FFFF55';
-            ctx.fillRect(0, 202, w, 198);
-            const dune = (baseY, amp, period, c1, c2, thickness, crest) => {
-                for (let x = 0; x < w; x += 2) {
-                    const yy = Math.round(baseY + Math.sin(x / period) * amp);
-                    ditherRect(ctx, x, yy, 2, thickness, c1, c2, 2);
-                    // Windward crest catches the suns; the body below stays shaded.
-                    ctx.fillStyle = crest;
-                    ctx.fillRect(x, yy - 1, 2, 1);
-                }
+            // Broken sandstone skyline. The sun catches the right edge of
+            // each butte, with cooler rock in the recesses on its left.
+            const mesa = (x, y, width, base, shade, mid, light) => {
+                const right = x + width;
+                const ledge = y + Math.floor((base - y) * 0.6);
+                ctx.fillStyle = shade;
+                ctx.beginPath();
+                ctx.moveTo(x - 26, base);
+                ctx.lineTo(x - 6, ledge);
+                ctx.lineTo(x, ledge - 2);
+                ctx.lineTo(x + 2, y + 6);
+                ctx.lineTo(x, y + 6);
+                ctx.lineTo(x, y);
+                ctx.lineTo(right, y);
+                ctx.lineTo(right + 4, ledge);
+                ctx.lineTo(right + 28, base);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = mid;
+                ctx.fillRect(x, y, width, 4);
+                ctx.fillRect(right - 8, y + 4, 8, ledge - y);
+                ctx.fillRect(x + 4, ledge, width, 4);
+                ctx.fillStyle = light;
+                ctx.fillRect(x + 4, y, width - 4, 2);
+                ctx.fillRect(right - 4, y + 2, 4, ledge - y);
+                ctx.beginPath();
+                ctx.moveTo(right - 4, ledge);
+                ctx.lineTo(right + 4, ledge);
+                ctx.lineTo(right + 28, base);
+                ctx.lineTo(right + 10, base);
+                ctx.closePath();
+                ctx.fill();
             };
-            dune(210, 4, 200, '#AA5500', '#FFAA00', 6, '#FFCC44');
-            dune(240, 9, 260, '#FFAA00', '#FFFF55', 14, '#FFEE88');
-            dune(284, 13, 340, '#FFAA00', '#FFFF55', 20, '#FFEE88');
-            dune(338, 15, 430, '#FFAA00', '#FFFF55', 26, '#FFEE88');
+            for (const [x, y, width] of [[4, 154, 68], [144, 136, 28], [184, 144, 16],
+                [250, 158, 62], [326, 152, 20], [478, 150, 44], [592, 128, 62]]) {
+                mesa(x, y, width, 190, '#ae6570', '#dc8957', '#ffcc77');
+            }
+            ctx.fillStyle = '#b87038';
+            ctx.fillRect(0, 188, w, 14);
+            for (const [x, y, width] of [[36, 130, 48], [94, 148, 18], [212, 174, 36],
+                [294, 168, 22], [514, 156, 42], [566, 142, 14]]) {
+                mesa(x, y, width, 198, '#793851', '#bd5832', '#ff9944');
+            }
 
+            // Tapered dune shadows. Clip a single checker tile per ridge so
+            // the pattern stays aligned across the whole slope.
+            ctx.fillStyle = '#ffdb69';
+            ctx.fillRect(0, 198, w, 202);
+            const dune = (x, y, width, height) => {
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + width * 0.4, y - height);
+                ctx.lineTo(x + width * 0.58, y - height + 2);
+                ctx.lineTo(x + width, y);
+                ctx.lineTo(x + width * 0.62, y - height * 0.3);
+                ctx.closePath();
+                ctx.clip();
+                ditherRect(ctx, x, y - height, width, height, '#ed9039', '#ffbb44', 2);
+                ctx.fillStyle = '#fff399';
+                ctx.fillRect(x, y - height, width, 4);
+                ctx.restore();
+            };
+            dune(-32, 218, 300, 16);
+            dune(186, 230, 202, 16);
+            dune(424, 224, 300, 24);
+            dune(-80, 262, 202, 28);
+            dune(270, 284, 312, 28);
+            dune(478, 302, 232, 34);
+            dune(-114, 364, 310, 26);
+            dune(312, 362, 284, 22);
             // Two suns, two shadows. Both discs sit up and to the right, so every
             // solid object throws a long primary and a fainter secondary to the
             // lower-left. Without these the desert had no light direction at all.
@@ -279,13 +307,13 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillRect(x, y, i % 4 === 0 ? 3 : 2, 1);
             }
 
-            const wind = Math.floor(eng.animTimer / 110) % 80;
+            const wind = Math.floor(eng.animTimer / 110) % 175;
             ctx.fillStyle = '#FFFFFF';
             for (let p = 0; p < 5; p++) {
                 const px = (wind * 8 + p * 137) % 700 - 40;
                 const py = 258 + p * 25 + ((p * 11) % 9);
-                ctx.fillRect(px, py, 18, 1);
-                ctx.fillRect(px + 25, py + 4, 10, 1);
+                ctx.fillRect(px, py, 18, 2);
+                ctx.fillRect(px + 25, py + 4, 10, 2);
             }
 
             // Secondary shadow from the smaller sun. The engine draws the primary
@@ -1952,17 +1980,36 @@ StarSweeper.defineRooms((engine) => {
             // Tables
             // Table 2 already drawn above (with Blorp). Next up: ambiance.
 
-            // Ambiance - neon sign on wall (AGI-style: 2-frame blink)
-            const signOn = Math.floor(eng.animTimer / 500) % 2;
-            ctx.fillStyle = signOn ? '#FF5555' : '#AA0000';
-            ctx.font = '14px "Courier New"';
-            ctx.fillText('LIVE MUSIC', 400, 50);
-            // Music notes (AGI-style: discrete 2-position steps)
-            ctx.fillStyle = signOn ? '#FFFF55' : '#AA5500';
-            ctx.font = '16px "Courier New"';
-            const notePos = Math.floor(eng.animTimer / 700) % 2;
-            ctx.fillText('♪', 380 + notePos * 6, 55);
-            ctx.fillText('♫', 530 - notePos * 5, 45);
+            // The light box and its notes are drawn at two pixels per dot.
+            // Keep the text readable even when the supply flickers.
+            const beat = Math.floor(eng.animTimer / 350);
+            const neon = beat % 13 === 0 ? '#e75287' : '#ff97bc';
+            ctx.fillStyle = '#60164a';
+            ctx.fillRect(372, 34, 160, 30);
+            ctx.fillStyle = '#ef539e';
+            ctx.fillRect(376, 36, 152, 26);
+            ctx.fillStyle = '#240e2c';
+            ctx.fillRect(378, 38, 148, 22);
+            const marquee = [
+                '1000 111 10001 1111   10001 10001 1111 111 0111',
+                '1000 010 10001 1000   11011 10001 1000 010 1000',
+                '1000 010 10001 1110   10101 10001 1111 010 1000',
+                '1000 010 01010 1000   10001 10001 0001 010 1000',
+                '1111 111 00100 1111   10001 01110 1111 111 0111'
+            ];
+            ctx.fillStyle = neon;
+            marquee.forEach((row, y) => {
+                for (let x = 0; x < row.length; x++) {
+                    if (row[x] === '1') ctx.fillRect(406 + x * 2, 44 + y * 2, 2, 2);
+                }
+            });
+            for (const x of [386, 506]) {
+                const y = 42 + (beat + (x === 386 ? 1 : 0)) % 2 * 4;
+                ctx.fillStyle = '#64fafa';
+                ctx.fillRect(x, y + 8, 6, 4);
+                ctx.fillRect(x + 4, y, 2, 10);
+                ctx.fillRect(x + 6, y + 2, 4, 2);
+            }
 
             // Exit door
             ctx.fillStyle = '#3a2030';
