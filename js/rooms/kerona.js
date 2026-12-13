@@ -1506,9 +1506,17 @@ StarSweeper.defineRooms((engine) => {
     engine.registerRoom({
         id: 'cantina',
         hint: (e) => {
-            if (!e.hasItem('drink')) return 'Buy a Keronian Ale at the bar.';
-            if (!e.hasItem('nav_chip')) return 'The pilot at the back will trade a nav chip for a drink. Use the ale on him.';
-            return 'You have what you need here. Try the shop next door for a weapon.';
+            if (e.hasItem('nav_chip') || e.getFlag('pilot_left')) return 'You have the coordinates. Check the shop next door.';
+            if (e.getFlag('pilot_has_drink')) return 'Talk to the pilot again about the coordinates.';
+            if (e.hasItem('drink')) return ['trade',
+                'One customer looks like he could use a good listener. Or a lousy beer.',
+                'The pilot at the back knows the route. He looks thirsty.',
+                'Use the Keronian Ale on the pilot, then ask about the coordinates.'];
+            if (e.getFlag('credits_amount') < 10) return 'You need 10 buckazoids. Try selling a xenon crystal at the outpost.';
+            return ['ale',
+                'The best flight information in town comes with a coaster.',
+                'Something from the bar might loosen a tongue.',
+                'Use your credits on the bartender to buy a Keronian Ale.'];
         },
         name: 'Cantina',
         description: 'The cantina is smoky and dim. Alien music plays from somewhere questionable. A three-eyed bartender polishes glasses with three hands. A crystalline being hums at the bar. An insectoid clicks over a fizzing drink. A purple blob watches you with its one big eye. A weary pilot nurses an empty glass. You feel extremely smoothskin.',
