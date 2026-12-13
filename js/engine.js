@@ -947,7 +947,15 @@ class GameEngine {
     showHint() {
         const room = this.rooms[this.currentRoomId];
         if (!room) return;
-        const raw = (typeof room.hint === 'function') ? room.hint(this) : room.hint;
+        let raw = (typeof room.hint === 'function') ? room.hint(this) : room.hint;
+        // A separate counter for each puzzle step keeps new clues spoiler-free.
+        if (Array.isArray(raw)) {
+            const [step, ...clues] = raw;
+            const key = 'clue_' + this.currentRoomId + '_' + step;
+            const index = Math.min(Number(this.getFlag(key)), clues.length - 1);
+            this.setFlag(key, Math.min(index + 1, clues.length - 1));
+            raw = '(' + (index + 1) + '/' + clues.length + ') ' + clues[index];
+        }
         const text = raw || 'No hint available here. Try looking around, talking to anyone present, and combining what you have.';
         const countFlag = `hint_count_${this.currentRoomId}`;
         this.setFlag(countFlag, this.getFlag(countFlag) + 1);
@@ -1384,6 +1392,16 @@ class GameEngine {
         }
         if (['help', 'commands'].includes(command)) {
             this.showMessage('Try LOOK, GET object, USE object ON object, TALK TO person, INVENTORY, HINT, SAVE, RESTORE. F8 sets text speed, F10 toggles enhanced mode.');
+            return;
+        }
+        if (command === 'ask for a raise') {
+            this.showMessage('Payroll has reviewed your request. Your job title is now Senior Janitor. Your salary remains a junior.');
+            return;
+        }
+        if (command === 'take a nap') {
+            this.showMessage(this.currentRoomId === 'broom_closet'
+                ? 'You just tried that. Look what happened to the ship.'
+                : 'You close one eye. The other has apparently joined management.');
             return;
         }
         if (['hint', 'hints', 'clue', 'help me'].includes(command)) {
