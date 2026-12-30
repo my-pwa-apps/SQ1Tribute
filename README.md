@@ -120,13 +120,17 @@ Add the new file to `index.html` (before `js/game.js`), to the `ASSETS` list in
 
 ## Development
 
-Install the development dependencies and run the complete release gate:
+Install the development dependencies, then run only what your change touches:
 
 ```powershell
 npm install
 npx playwright install chromium firefox webkit
-npm run check
+npm run check:static
+npx playwright test tests/game.spec.js --project=chromium
 ```
+
+`npm run check` runs everything locally and is rarely needed, because CI runs
+the full matrix on pull requests and `main`.
 
 | Script | Purpose |
 |---|---|
@@ -136,14 +140,17 @@ npm run check
 | `npm run test:visual` | Visual regression against committed baselines |
 | `npm run test:visual:update` | Re-record visual baselines after an intentional art change |
 | `npm run check` | Full local gate: static checks, the cache-version guard, and every Playwright test |
-| `npm run check:ci` | What CI runs: static checks plus the functional suite |
+| `npm run check:ci` | Static checks plus the functional suite in every browser |
 | `npm run check:sw` | Fails if a cached asset changed without a service worker version bump |
 | `npm run build:release` | Creates an allowlisted static release in `dist/`, including licenses and headers |
 
 Visual baselines are platform-specific and are currently recorded on Windows, so
 CI runs functional tests on Linux and the unchanged visual suite in a separate
-Windows job. Both jobs must pass before release; their hosted results are not
-implied by a local run. Generated release output is uploaded as a CI artifact.
+Windows job. Branch pushes run Chromium desktop and mobile only and skip
+documentation-only changes; pull requests and `main` run all four browser
+projects. Both jobs of a full run must pass before release; their hosted results
+are not implied by a local run. Generated release output is uploaded as a CI
+artifact.
 
 `tools/validate_content.js` enforces the content contract: unknown room and item
 references, flags that are read but never set (or set but never read), a
@@ -180,8 +187,8 @@ project subpaths; verify the chosen deployment path before promotion.
 ### Release Checklist
 
 1. Run `npm ci` and install the Playwright browsers listed above.
-2. Increment `VERSION` in [serviceworker.js](serviceworker.js) after runtime changes, then run `npm run check`. Fetch the comparison ref first; missing refs fail the cache-version gate. Only an explicit all-zero initial-push ref bypasses comparison.
-3. Require both hosted CI jobs, run `npm run build:release`, then deploy only `dist/` over HTTPS and verify response headers and any project subpath on the actual host.
+2. Increment `VERSION` in [serviceworker.js](serviceworker.js) after runtime changes, then run `npm run check:static` and `npm run check:sw`. Fetch the comparison ref first; missing refs fail the cache-version gate. Only an explicit all-zero initial-push ref bypasses comparison.
+3. Open a pull request, require both hosted CI jobs of its full-matrix run, run `npm run build:release`, then deploy only `dist/` over HTTPS and verify response headers and any project subpath on the actual host.
 4. Start a game, save and restore a slot, and complete a parser command in both interface modes.
 5. On a touch device, verify Enhanced is the first-run default and Classic exposes its parser and D-pad.
 6. Reload once online, switch the browser offline, and confirm the installed app still starts.

@@ -97,8 +97,19 @@ Items registered via `engine.registerItem({ id, name, description })`. Acquired 
 
 ## Development Workflow
 - **Run**: `npm run serve`, then open http://127.0.0.1:8080
-- **Validate**: `npm run check:static` (lint + parse + content cross-references) or `npm run check` for the full gate
-- **Art changes**: `npm run test:visual:update`, then *look at the PNGs* before accepting them
+- **Validate**: `npm run check:static` (lint + parse + content cross-references)
+- **Test only what the change touches**: run the smallest spec that could catch a failure, on Chromium, narrowed with `-g` where possible, e.g. `npx playwright test tests/release.spec.js --project=chromium -g "saves"`. Do not run `npm run check` or the whole browser matrix locally unless asked; pull requests and `main` run it in CI.
+
+| Change | Spec |
+|---|---|
+| Parser, input, save/load, engine behaviour | `game.spec.js` or `release.spec.js` |
+| Puzzle chain, score, endings | `full-game.spec.js` |
+| Art or layout | `visual.spec.js` (add `--project=mobile-chromium` for layout) |
+| DOM controls, modals, focus | `accessibility.spec.js` |
+| Service worker, packaging, room registration | `architecture.spec.js`, `distribution.spec.js` |
+| Documentation only | none |
+
+- **Art changes**: `npx playwright test tests/visual.spec.js --update-snapshots=all`, then *look at the PNGs* before accepting them
 - **Shortcuts**: F5 save, F7 load, L/G/U/T/W for actions, arrow keys to walk, R to restart on death
 
 ## Common Pitfalls
