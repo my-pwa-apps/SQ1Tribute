@@ -519,3 +519,86 @@ test('ambient scheduling pauses with the audio context and resumes once', async 
     });
     expect(result).toEqual({ suspended: 0, resumed: 1 });
 });
+
+test('saves made after progressive hints remain loadable', async ({ page }) => {
+    const result = await page.evaluate(() => {
+        const engine = window.engine;
+        engine.titleScreen = false;
+        engine.goToRoom('broom_closet', 320, 310);
+        engine.showHint();
+        engine.saveGame(0);
+        const clues = Object.keys(engine.flags).filter(key => key.startsWith('clue_'));
+        engine.restart();
+        engine.textWindow = null;
+        engine.loadGame(0);
+        return { clues: clues.length, restored: clues.every(key => key in engine.flags), message: engine.message };
+    });
+    expect(result.clues).toBe(1);
+    expect(result.restored).toBe(true);
+    expect(result.message).toContain('loaded');
+});
+
+test('parser janitor commands, reversed tool phrases and use follow-ups behave', async ({ page }) => {
+    const result = await page.evaluate(() => {
+        const engine = window.engine;
+        engine.titleScreen = false;
+        engine.setInterfaceMode('classic');
+        engine.goToRoom('broom_closet', 320, 310);
+        const run = (command) => {
+            engine.textWindow = null;
+            engine.submitClassicCommand(command);
+            return engine.message;
+        };
+        const raise = run('ask for a raise');
+        const nap = run('take a nap');
+        engine.addToInventory('pulsar_ray');
+        engine.goToRoom('draknoid_ship', 320, 330);
+        const calls = [];
+        const guard = engine.rooms.draknoid_ship.hotspots.find(hotspot => hotspot.name === 'Draknoid Guard');
+        const console_ = engine.rooms.draknoid_ship.hotspots.find(hotspot => hotspot.name === 'Console');
+        const originals = [guard.useItem, console_.useItem];
+        guard.useItem = (e, item) => calls.push('guard:' + item);
+        console_.useItem = (e, item) => calls.push('console:' + item);
+        engine.addToInventory('cartridge');
+        run('shoot guard with pulsar ray');
+        run('use console with cartridge');
+        [guard.useItem, console_.useItem] = originals;
+
+        run('use pulsar ray');
+        const prefill = engine.commandLine;
+        engine.textWindow = null;
+        engine.handleClassicKey({ key: 'Escape', preventDefault() {} });
+        const escaped = { line: engine.commandLine, action: engine.currentAction, item: engine.selectedItem };
+
+        run('use pulsar ray');
+        engine.textWindow = null;
+        engine.handleClick(320, 390);
+        const clicked = { line: engine.commandLine, action: engine.currentAction };
+        return { raise, nap, calls, prefill, escaped, clicked };
+    });
+    expect(result.raise).toContain('Payroll');
+    expect(result.nap).toContain('tried that');
+    expect(result.calls).toEqual(['guard:pulsar_ray', 'console:cartridge']);
+    expect(result.prefill).toBe('USE PULSAR RAY ON ');
+    expect(result.escaped).toEqual({ line: '', action: 'walk', item: null });
+    expect(result.clicked).toEqual({ line: '', action: 'walk' });
+});
+
+test('system notices never replace an NPC line or borrow their portrait', async ({ page }) => {
+    const result = await page.evaluate(() => {
+        const engine = window.engine;
+        engine.titleScreen = false;
+        engine.setInterfaceMode('classic');
+        engine.goToRoom('cantina', 320, 310);
+        engine.textWindow = null;
+        engine.startDialog('bartender');
+        const line = engine.textWindow.text;
+        engine.toggleHotspotReveal();
+        const kept = engine.textWindow.text === line && engine.textWindow.portrait === 'bartender';
+        engine.textWindow = null;
+        engine.activeDialog = null;
+        engine.showMessage('System notice.');
+        return { kept, portrait: engine.textWindow.portrait };
+    });
+    expect(result).toEqual({ kept: true, portrait: null });
+});

@@ -12,6 +12,27 @@
 const ditherPatternCache = new Map();
 const perspectiveSurfaceCanvas = document.createElement('canvas');
 
+// 3 x 5 stencils. Each octal digit encodes one row on the 320 x 200 grid.
+const PIXEL_GLYPHS = {
+    A: '25755', B: '65656', C: '74447', D: '65556', E: '74647', G: '74557',
+    H: '55755', I: '72227', J: '11152', K: '55655', L: '44447', M: '57755',
+    N: '65555', O: '75557', P: '75744', R: '75655', S: '74717', T: '72222',
+    U: '55557', W: '55775', Y: '55222', Z: '71247', '0': '75557', '2': '71747',
+    '3': '71317', '5': '74717', '6': '74757', '-': '00700', "'": '22000', ' ': '00000'
+};
+
+/** Crisp signage in 2x2 logical pixels; each letter advances 8px and is 10px tall. */
+function pixelText(ctx, text, x, y) {
+    for (let j = 0; j < text.length; j++) {
+        const glyph = PIXEL_GLYPHS[text[j]];
+        for (let row = 0; row < 5; row++) {
+            for (let col = 0; col < 3; col++) {
+                if (glyph[row] & (4 >> col)) ctx.fillRect(x + j * 8 + col * 2, y + row * 2, 2, 2);
+            }
+        }
+    }
+}
+
 /** Paint a small logical surface, then map it into a wall trapezoid one
  * pixel column at a time. Canvas affine transforms can only shear text;
  * this also compresses glyphs toward the vanishing edge. */

@@ -14,8 +14,21 @@ Open items only (resolved items from prior reviews are retained below for histor
 | Low | 1 |
 
 See the dated sections at the end of this file for detail; the most recent is the
-release polish addendum of 2026-09-06. There are 10 open items, including
+release polish pass of 2026-12-30. There are 10 open items, including
 the six retained from the September 2 burn-down. Resolved findings remain for history.
+
+### Release Polish (2026-12-30, v1.0.115)
+
+Fixed before release: saves made after a progressive hint failed to load;
+`ask for a raise`/`take a nap` never matched; `shoot X with Y` and `use X with Y`
+phrasing; stuck `USE item ON` follow-ups; system notices replacing NPC lines;
+stale shop/cave/outpost hints; touch Classic D-pad stacking over narration and
+landscape-phone controls being unreachable; off-centre title footer; blink drawn
+on the chest; unreadable signage and misdrawn stencil glyphs; Tiny's portrait not
+matching his sprite. Linux Firefox CI failures were environment-only (no WebGL,
+no audio device) and are now handled in the tests. Windows visual baselines were
+re-recorded after review; older ones still carried the removed CRT treatment.
+No open item was closed.
 
 ### Release Polish (2026-09-06, v1.0.114)
 

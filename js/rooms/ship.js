@@ -3,14 +3,6 @@
 // ============================================================
 
 StarSweeper.defineRooms((engine) => {
-    // 3 x 5 stencils. Each octal digit encodes one row on the 320 x 200 grid.
-    const stencil = {
-        A: '25755', B: '65656', C: '74447', D: '65556', E: '74647',
-        G: '74557', I: '72227', J: '71152', K: '55655', L: '44447', M: '57755',
-        N: '57555', O: '75557', P: '75744', R: '75655', S: '74717',
-        T: '72222', U: '55557', Y: '55222', '3': '71317', '6': '74757', '-': '00700', ' ': '00000'
-    };
-
     function shipSign(ctx, x, y, lines, width, slope = 0) {
         const height = 4 + lines.length * 12;
         ctx.save();
@@ -26,16 +18,8 @@ StarSweeper.defineRooms((engine) => {
         lines.forEach((line, i) => {
             const start = Math.round((width - line.length * 8 + 2) / 4) * 2;
             for (let j = 0; j < line.length; j++) {
-                const glyph = stencil[line[j]];
                 const left = start + j * 8;
-                const top = 4 + i * 12 + 2 * Math.round((left + 3) * slope / 2);
-                for (let row = 0; row < 5; row++) {
-                    for (let col = 0; col < 3; col++) {
-                        if (glyph[row] & (4 >> col)) {
-                            ctx.fillRect(left + col * 2, top + row * 2, 2, 2);
-                        }
-                    }
-                }
+                pixelText(ctx, line[j], left, 4 + i * 12 + 2 * Math.round((left + 3) * slope / 2));
             }
         });
         ctx.restore();
@@ -840,6 +824,7 @@ StarSweeper.defineRooms((engine) => {
             },
             {
                 name: 'Drink Puddle', x: 114, y: 331, w: 58, h: 10,
+                unlisted: true,
                 description: 'The glowing purple fluid. Surely drinking it is a fine idea.',
                 look: (e) => e.showMessage('Up close, the puddle smells faintly of ozone and regret.'),
                 use: drinkPuddle,

@@ -433,7 +433,9 @@ StarSweeper.defineRooms((engine) => {
     engine.registerRoom({
         id: 'cave',
         transition: 'iris',
-        hint: 'A glowing xenon crystal is somewhere in here. Take it without inviting whatever lives in here to dinner.',
+        hint: (e) => e.getFlag('got_crystal')
+            ? 'You have what you came for. Head back through the tunnel before the landlord notices.'
+            : 'A glowing xenon crystal is somewhere in here. Take it without inviting whatever lives in here to dinner.',
         name: 'Underground Cave',
         description: 'A cool underground cave — blessed relief from the desert heat. Crystalline formations glitter on the walls. A tunnel leads deeper underground.',
         onEnter: (e) => {
@@ -878,7 +880,16 @@ StarSweeper.defineRooms((engine) => {
     engine.registerRoom({
         id: 'outpost',
         transition: 'wipe',
-        hint: 'Sell your crystal to the alien trader for buckazoids. You will need them in the cantina and the shop.',
+        hint: (e) => {
+            if (e.hasItem('crystal')) return 'Sell your crystal to the alien trader for buckazoids. You will need them in the cantina and the shop.';
+            if (!e.getFlag('got_crystal')) return 'You need cash. Something valuable glitters in the cave behind the outpost.';
+            if (e.hasItem('nav_chip')) {
+                return e.hasItem('pulsar_ray')
+                    ? 'Use the nav chip on the shuttle. The Draknoids are not going to rob themselves.'
+                    : 'You could fly now, but a weapon from the trading post would be wise first.';
+            }
+            return 'Spend your buckazoids wisely: the trading post sells hardware, the cantina sells information.';
+        },
         name: 'Frontier Outpost',
         description: 'A ramshackle alien frontier town — Ulence Flats. Odd buildings line a dusty street. A cantina, a trading post, and a landing pad are visible.',
         onEnter: (e) => {
@@ -1076,11 +1087,9 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillRect(40, 160, 112, 30);
             }
             ctx.fillStyle = neonBlink !== 2 ? '#FF6666' : '#7a3333';
-            ctx.font = sceneFont(13, 'bold');
-            ctx.fillText("ALE-IEN'S", 48, 178);
+            pixelText(ctx, "ALE-IEN'S", 60, 166);
             ctx.fillStyle = neonBlink !== 2 ? '#FFAA88' : '#7a5544';
-            ctx.font = sceneFont(7);
-            ctx.fillText('CANTINA', 48, 187);
+            pixelText(ctx, 'CANTINA', 68, 179);
 
             // Building 2: Shop (center)
             ctx.fillStyle = '#000000';
@@ -1116,11 +1125,9 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillRect(242, 128, 2, 2);
             ctx.fillRect(368, 128, 2, 2);
             ctx.fillStyle = '#CCCC44';
-            ctx.font = sceneFont(11, 'bold');
-            ctx.fillText("TINY'S TRADING", 246, 139);
+            pixelText(ctx, "TINY'S", 282, 127);
             ctx.fillStyle = '#99AA55';
-            ctx.font = sceneFont(8);
-            ctx.fillText('TRADING POST', 258, 148);
+            pixelText(ctx, 'TRADING POST', 258, 139);
             // Window / display
             ctx.fillStyle = '#334433';
             ctx.fillRect(250, 158, 100, 40);
@@ -1275,8 +1282,7 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillStyle = '#7c8b9a';
             ctx.fillRect(426, 236, 62, 14);
             ctx.fillStyle = '#11202a';
-            ctx.font = sceneFont(8, 'bold');
-            ctx.fillText('LANDING PAD A', 428, 246);
+            pixelText(ctx, 'PAD A', 438, 238);
 
             // Misc details
             // Barrel with label
@@ -1380,10 +1386,8 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillStyle = '#7c8b9a';
             ctx.fillRect(548, 300, 90, 30);
             ctx.fillStyle = '#11202a';
-            ctx.font = sceneFont(8, 'bold');
-            ctx.fillText('DOCKING BAY B', 552, 313);
-            ctx.font = sceneFont(7);
-            ctx.fillText('WRECK ZONE', 552, 325);
+            pixelText(ctx, 'DOCK B', 570, 303);
+            pixelText(ctx, 'WRECK ZONE', 554, 317);
             // Arrow pointing down the track
             ctx.fillStyle = '#88AACC';
             ctx.beginPath();
@@ -2284,7 +2288,11 @@ StarSweeper.defineRooms((engine) => {
     // ========== ROOM 9: SHOP ==========
     engine.registerRoom({
         id: 'shop',
-        hint: 'Buy the Pulsar Ray. Draknoid armor laughs at anything else.',
+        hint: (e) => {
+            if (e.hasItem('pulsar_ray') && e.hasItem('nav_chip')) return 'Armed and navigated. The shuttle at the outpost landing pad is waiting.';
+            if (e.getFlag('bought_ray')) return 'You are armed. Now find coordinates: someone in the cantina knows the way.';
+            return 'Buy the Pulsar Ray. Draknoid armor laughs at anything else.';
+        },
         name: 'Trading Post',
         description: 'The interior of the trading post. An alien merchant stands behind a counter displaying various goods — weapons, tools, and curiosities from across the galaxy.',
         onEnter: (e) => {
@@ -2409,14 +2417,12 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillText('MK IV', 130, 120);
                 // Price tag
                 ctx.fillStyle = '#FFFF88';
-                ctx.font = '9px "Courier New"';
-                ctx.fillText('PULSAR RAY', 90, 100);
+                pixelText(ctx, 'PULSAR RAY', 94, 92);
                 // Tag with string
                 ctx.fillStyle = '#FFFFAA';
-                ctx.fillRect(95, 136, 32, 14);
+                ctx.fillRect(95, 136, 68, 14);
                 ctx.fillStyle = '#AA6622';
-                ctx.font = '7px "Courier New"';
-                ctx.fillText('30 BUCKS', 96, 146);
+                pixelText(ctx, '30 BUCKS', 98, 138);
                 ctx.strokeStyle = '#CCCC88';
                 ctx.lineWidth = 1;
                 ctx.beginPath(); ctx.moveTo(120, 128); ctx.lineTo(111, 136); ctx.stroke();
@@ -2450,13 +2456,11 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillRect(232, 100, 4, 35);
             ctx.fillRect(264, 100, 4, 35);
             ctx.fillStyle = '#FFFF88';
-            ctx.font = '9px "Courier New"';
-            ctx.fillText('JET PACK', 228, 76);
+            pixelText(ctx, 'JET PACK', 220, 64);
             ctx.fillStyle = '#FFFFAA';
-            ctx.fillRect(222, 158, 42, 12);
+            ctx.fillRect(214, 158, 74, 14);
             ctx.fillStyle = '#AA6622';
-            ctx.font = '7px "Courier New"';
-            ctx.fillText('500 BUCKS', 224, 167);
+            pixelText(ctx, '500 BUCKS', 216, 160);
 
             // Shield belt - more detail
             ctx.fillStyle = CRAFT.edge;
@@ -2479,13 +2483,11 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillStyle = `rgba(100,200,255,${shieldGlow * 0.6})`;
             ctx.fillRect(379, 106, 6, 4);
             ctx.fillStyle = '#FFFF88';
-            ctx.font = '9px "Courier New"';
-            ctx.fillText('SHIELD BELT', 342, 100);
+            pixelText(ctx, 'SHIELD', 322, 86);
             ctx.fillStyle = '#FFFFAA';
-            ctx.fillRect(347, 136, 42, 12);
+            ctx.fillRect(296, 136, 74, 14);
             ctx.fillStyle = '#AA6622';
-            ctx.font = '7px "Courier New"';
-            ctx.fillText('200 BUCKS', 349, 146);
+            pixelText(ctx, '200 BUCKS', 298, 138);
 
             // Merchant - tall lanky alien with robe (positioned behind counter)
             // Body / robe
@@ -2591,10 +2593,8 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillStyle = '#554433';
             ctx.fillRect(480, 45, 130, 35);
             ctx.fillStyle = '#DDCC88';
-            ctx.font = 'bold 11px "Courier New"';
-            ctx.fillText('TINY\'S TRADING', 486, 62);
-            ctx.font = '9px "Courier New"';
-            ctx.fillText('POST', 527, 74);
+            pixelText(ctx, "TINY'S TRADING", 490, 50);
+            pixelText(ctx, 'POST', 530, 63);
 
             // Misc items on shelves - more detail
             ctx.fillStyle = '#666655';

@@ -135,6 +135,7 @@ class GameEngine {
         this.commandHistory = [];
         this.historyIndex = 0;
         this.historyDraft = '';
+        this.usePrefill = null;
         this.parserPrompt = '>';
 
         // Arrow key state
@@ -616,7 +617,25 @@ class GameEngine {
         this.historyDraft = '';
         this.commandLine = '';
         this.commandCursor = 0;
+        this.cancelParserUse();
         this.executeParserCommand(command);
+    }
+
+    /** End the "USE item ON ..." follow-up that the parser started, along with its prefill. */
+    cancelParserUse() {
+        if (!this.usePrefill) return;
+        if (this.commandLine.startsWith(this.usePrefill)) this.clearCommandLine();
+        const input = this.dom.touchParserInput;
+        if (input && input.value.toUpperCase().startsWith(this.usePrefill)) input.value = '';
+        this.usePrefill = null;
+        if (this.currentAction === 'use' && this.selectedItem) this.setAction('walk');
+    }
+
+    clearCommandLine() {
+        this.commandLine = '';
+        this.commandCursor = 0;
+        this.historyDraft = '';
+        this.historyIndex = this.commandHistory.length;
     }
 
     handleClassicKey(e) {
@@ -638,9 +657,8 @@ class GameEngine {
             this.commandLine = (history[this.historyIndex] ?? this.historyDraft).toUpperCase();
             this.commandCursor = this.commandLine.length;
         } else if (key === 'Escape') {
-            this.commandLine = '';
-            this.commandCursor = 0;
-            this.historyIndex = history.length;
+            this.cancelParserUse();
+            this.clearCommandLine();
         } else if (key === 'Backspace' || key === 'Delete') {
             const start = pos - (key === 'Backspace' ? 1 : 0);
             if (start >= 0) {
@@ -1048,6 +1066,9 @@ class GameEngine {
         el.textContent = displayText;
         this.announce(displayText);
         el.parentElement.scrollTop = el.parentElement.scrollHeight;
+        // Never let a system notice replace an NPC line mid-conversation:
+        // dismissing it would advance the dialog and skip what they said.
+        if (this.textWindow?.dialogLine) return;
         if (opts.window !== false && (this.classicMode || opts.window === true) &&
             !this.titleScreen && !this.cutscene && !this.dead && !this.won) {
             this.showTextWindow(displayText, {
@@ -1262,6 +1283,8 @@ class GameEngine {
         this.playerWalking = false;
         this.pendingAction = null;
         this.sound.stopAmbient();
+        this.cancelParserUse();
+        this.clearCommandLine();
         this.setAction('walk');
         this.updateInventoryUI();
         if (this.game.startRoom) {
@@ -1338,6 +1361,7 @@ class GameEngine {
                 this.sound.error();
                 this.showMessage("Nothing interesting there.");
             }
+            this.cancelParserUse();
         }
     }
 
@@ -1417,14 +1441,19 @@ class GameEngine {
         const original = rawCommand.trim();
         // Preserve the roles of the two nouns before removing filler words.
         const phrase = original.toLowerCase().replace(/\s+/g, ' ').replace(/^please /, '');
-        const pair = phrase.match(/^(open|unlock|pry|use|combine) (.+?) with (.+)$/)
+        const pair = phrase.match(/^(open|unlock|pry|use|combine|shoot|cut) (.+?) with (.+)$/)
             || phrase.match(/^(give|hand|offer) (.+?) to (.+)$/)
-            || phrase.match(/^(insert|put) (.+?) (?:into|in|on) (.+)$/);
+            || phrase.match(/^(insert|put) (.+?) (?:into|in|on) (.+)$/)
+            || phrase.match(/^(shoot|fire) (.+?) at (.+)$/);
         let command = this.normalizeParserText(original);
         if (pair) {
-            const reverse = ['open', 'unlock', 'pry'].includes(pair[1]);
-            const tool = this.normalizeParserText(pair[reverse ? 3 : 2]);
-            const target = this.normalizeParserText(pair[reverse ? 2 : 3]);
+            const reverse = ['open', 'unlock', 'pry', 'shoot', 'cut'].includes(pair[1]) && / with /.test(phrase);
+            let tool = this.normalizeParserText(pair[reverse ? 3 : 2]);
+            let target = this.normalizeParserText(pair[reverse ? 2 : 3]);
+            // "USE CONSOLE WITH CARTRIDGE" names the tool second.
+            if (['use', 'combine'].includes(pair[1]) && !this.findParserItem(tool) && this.findParserItem(target)) {
+                [tool, target] = [target, tool];
+            }
             if (tool && target) command = 'use ' + tool + ' on ' + target;
         }
         if (original === '?') command = 'help';
@@ -1440,7 +1469,7 @@ class GameEngine {
         }
         if (['objects', 'nouns'].includes(command)) {
             const names = this.rooms[this.currentRoomId]?.hotspots
-                ?.filter(h => !h.hidden && h.name).map(h => h.name) || [];
+                ?.filter(h => !h.hidden && !h.unlisted && h.name).map(h => h.name) || [];
             this.showMessage(names.length ? 'Here: ' + [...new Set(names)].join(', ') : 'Nothing stands out here.');
             return;
         }
@@ -1448,11 +1477,11 @@ class GameEngine {
             this.showMessage('LOOK or L, X object, GET object, USE item ON target, TALK TO person. OBJECTS lists names here. I shows inventory. HINT, SAVE, RESTORE. F3 recalls, AGAIN repeats. PgUp/PgDn browse history.');
             return;
         }
-        if (command === 'ask for a raise') {
+        if (command === 'ask for raise') {
             this.showMessage('Payroll has reviewed your request. Your job title is now Senior Janitor. Your salary remains a junior.');
             return;
         }
-        if (command === 'take a nap') {
+        if (command === 'take nap') {
             this.showMessage(this.currentRoomId === 'broom_closet'
                 ? 'You just tried that. Look what happened to the ship.'
                 : 'You close one eye. The other has apparently joined management.');
@@ -1618,6 +1647,7 @@ class GameEngine {
                 if (this.classicMode) {
                     this.commandLine = 'USE ' + item.name.toUpperCase() + ' ON ';
                     this.commandCursor = this.commandLine.length;
+                    this.usePrefill = this.commandLine;
                 }
                 this.showMessage(`Use ${item.name} on what?`);
                 return;
@@ -1920,7 +1950,7 @@ class GameEngine {
         const ctx = this._measureCtx;
         ctx.font = '13px "Courier New"';
 
-        const portraitId = opts.portrait || (this.activeDialog && this.activeDialog.phase !== 'options' ? this.activeDialog.dialogId : null);
+        const portraitId = opts.portrait || null;
         const speaker = !this.itemCloseUp && Object.hasOwn(SPEAKER_NAMES, portraitId)
             ? SPEAKER_NAMES[portraitId] : null;
         const hasPortraitOrItem = !!this.itemCloseUp || !!portraitId;
@@ -1954,6 +1984,7 @@ class GameEngine {
             text: text,
             lines: lines,
             portrait: portraitId, speaker, headerH,
+            dialogLine: !!opts.dialogLine,
             speech: speaker ? lines.join('') : '',
             stillPortrait: !!speaker && this._prefersReducedMotion(),
             x: boxX, y: boxY, w: boxW, h: boxH,
@@ -2441,56 +2472,58 @@ class GameEngine {
             ctx.fillStyle = mouthOpen ? '#552222' : '#AA5555';
             ctx.fillRect(cx - 4, cy + 6, 8, mouthOpen ? 4 : 2);
         } else if (pId === 'tiny') {
-            // Tiny: Blue-skinned merchant with giant eyes and monocle
-            ctx.fillStyle = '#002233';
+            // Tiny: matches the shop sprite — tan, lanky, huge green eyes, merchant hat
+            ctx.fillStyle = '#1a120a';
             ctx.fillRect(bx + 3, by + 3, boxSize - 6, boxSize - 6);
-            // Merchant robe
-            ctx.fillStyle = '#006644';
-            ctx.fillRect(cx - 16, cy + 10, 32, 18);
-            ctx.fillStyle = '#D4AF37';
-            ctx.fillRect(cx - 5, cy + 10, 10, 18);
-            // Head
-            ctx.fillStyle = '#4A90E2';
-            ctx.beginPath();
-            ctx.ellipse(cx, cy - 3, 15, 14, 0, 0, Math.PI * 2);
-            ctx.fill();
-            // Big black glossy eyes
+            ctx.fillStyle = '#9b7235';
+            ctx.fillRect(cx - 16, cy + 11, 32, 11);
+            ctx.fillStyle = '#BB4422';
+            ctx.fillRect(cx - 16, cy + 18, 32, 3);
+            ctx.fillStyle = '#FFDD55';
+            ctx.fillRect(cx - 2, cy + 12, 4, 4);
+            // Head and long ears
+            ctx.fillStyle = '#CC9955';
+            ctx.fillRect(cx - 16, cy - 7, 4, 15);
+            ctx.fillRect(cx + 12, cy - 7, 4, 15);
+            ctx.fillRect(cx - 12, cy - 11, 24, 23);
             if (isBlinking) {
-                ctx.fillStyle = '#1B4F72';
-                ctx.fillRect(cx - 12, cy - 6, 9, 3);
-                ctx.fillRect(cx + 3, cy - 6, 9, 3);
+                ctx.fillStyle = '#775522';
+                ctx.fillRect(cx - 11, cy - 3, 10, 2);
+                ctx.fillRect(cx + 1, cy - 3, 10, 2);
             } else {
-                ctx.fillStyle = '#000000';
-                ctx.beginPath();
-                ctx.ellipse(cx - 7, cy - 5, 5, 6, 0, 0, Math.PI * 2);
-                ctx.ellipse(cx + 7, cy - 5, 5, 6, 0, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(cx - 9, cy - 8, 3, 3);
-                ctx.fillRect(cx + 5, cy - 8, 3, 3);
+                for (const ex of [cx - 6, cx + 6]) {
+                    ctx.fillStyle = '#113322';
+                    ctx.beginPath();
+                    ctx.arc(ex, cy - 3, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#22FF44';
+                    ctx.beginPath();
+                    ctx.arc(ex, cy - 3, 4.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#001100';
+                    ctx.fillRect(ex - 1, cy - 6, 2, 6);
+                    ctx.fillStyle = '#88FF88';
+                    ctx.fillRect(ex - 3, cy - 5, 2, 2);
+                }
             }
-            // Gold jeweler's monocle on right eye
-            ctx.strokeStyle = '#FFD700';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(cx + 7, cy - 5, 7, 0, Math.PI * 2);
-            ctx.stroke();
-            // Highlight travelling across Tiny's monocle.
+            ctx.fillStyle = '#AA7733';
+            ctx.fillRect(cx - 3, cy + 4, 2, 2);
+            ctx.fillRect(cx + 1, cy + 4, 2, 2);
+            // Mouth
+            ctx.fillStyle = mouthOpen ? '#552211' : '#996633';
+            ctx.fillRect(cx - 6, cy + 7, 12, mouthOpen ? 4 : 2);
+            if (!mouthOpen) ctx.fillRect(cx + 6, cy + 6, 2, 2);
+            // Merchant hat with band and jewel
+            ctx.fillStyle = '#773322';
+            ctx.fillRect(cx - 18, cy - 13, 36, 4);
+            ctx.fillRect(cx - 13, cy - 22, 26, 9);
+            ctx.fillStyle = '#CCAA44';
+            ctx.fillRect(cx - 13, cy - 15, 26, 2);
+            ctx.fillStyle = '#FF4444';
+            ctx.fillRect(cx - 2, cy - 20, 4, 4);
             if (glint < 8) {
                 ctx.fillStyle = '#fffec5';
-                ctx.fillRect(cx + 3 + glint, cy - 8, 2, 4);
-                ctx.fillRect(cx + 5 + glint, cy - 9, 1, 2);
-            }
-            // Mouth
-            ctx.fillStyle = mouthOpen ? '#000000' : '#1B4F72';
-            if (mouthOpen) {
-                ctx.fillRect(cx - 6, cy + 4, 12, 4);
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(cx - 5, cy + 4, 2, 2);
-                ctx.fillRect(cx - 1, cy + 4, 2, 2);
-                ctx.fillRect(cx + 3, cy + 4, 2, 2);
-            } else {
-                ctx.fillRect(cx - 7, cy + 5, 14, 2);
+                ctx.fillRect(cx - 10 + glint * 2, cy - 15, 2, 2);
             }
         } else {
             // Generic space adventurer / narrator portrait
@@ -2674,7 +2707,7 @@ class GameEngine {
         };
 
         if (topic.text) {
-            this.showTextWindow(topic.text, { color: '#FFFFFF', duration: 0 });
+            this.showTextWindow(topic.text, { color: '#FFFFFF', duration: 0, portrait: dialogId, dialogLine: true });
         } else {
             // No greeting, skip to options
             this.activeDialog.phase = 'options';
@@ -2744,7 +2777,7 @@ class GameEngine {
             this.activeDialog.pendingAction = opt.action || null;
             this.activeDialog.pendingNextTopic = opt.nextTopic || null;
             this.activeDialog.pendingEnd = !!opt.endDialog;
-            this.showTextWindow(opt.response, { color: '#FFFFFF', duration: 0 });
+            this.showTextWindow(opt.response, { color: '#FFFFFF', duration: 0, portrait: this.activeDialog.dialogId, dialogLine: true });
         } else {
             // No response text, execute immediately
             if (opt.action) opt.action(this);
@@ -3674,6 +3707,7 @@ class GameEngine {
         const enhancedRect = this.getTitleButtonRect('enhanced');
         this.drawTitleButton(ctx, classicRect, 'C  CLASSIC PARSER', this.classicMode);
         this.drawTitleButton(ctx, enhancedRect, 'E  ENHANCED CLICK', !this.classicMode);
+        ctx.textAlign = 'center';
 
         const blink = Math.floor(t / 600) % 2;
         ctx.font = '10px "Courier New"';
@@ -4397,15 +4431,20 @@ class GameEngine {
             ctx.lineWidth = 1;
         }
 
-        // Idle eye blink overlay — covers eyes with skin color
+        // Idle eye blink overlay — lids over the eyes, with a lash line
         if (idleType === 'blink') {
-            ctx.fillStyle = '#FFCC88';
+            const lid = (lidX, lidY, lidW) => {
+                ctx.fillStyle = '#FFCC88';
+                ctx.fillRect(lidX, lidY, lidW, 1.5 * s);
+                ctx.fillStyle = '#774411';
+                ctx.fillRect(lidX, lidY + 0.9 * s, lidW, 0.4 * s);
+            };
             if (facing === 'toward') {
-                ctx.fillRect(x - 3 * s, y - 15 * s, 2.5 * s, 2 * s);
-                ctx.fillRect(x + 0.5 * s, y - 15 * s, 2.5 * s, 2 * s);
+                lid(x - 1.9 * s, y - 20.4 * s, 1.4 * s);
+                lid(x + 0.5 * s, y - 20.4 * s, 1.4 * s);
             } else if (facing !== 'away') {
                 const d = dir * s;
-                ctx.fillRect(x + 1.5 * d, y - walkBob - 15 * s, 2 * d, 2 * s);
+                lid(x + 1.1 * d, y - walkBob - 20.4 * s, 1.7 * d);
             }
         }
     }
@@ -4418,7 +4457,7 @@ class GameEngine {
         ctx.textAlign = 'center';
         ctx.lineWidth = 1;
         for (const hs of room.hotspots) {
-            if (hs.hidden) continue;
+            if (hs.hidden || hs.unlisted) continue;
             const x = Math.max(1, hs.x);
             const y = Math.max(18, hs.y);
             const right = Math.min(this.WIDTH - 1, hs.x + hs.w);
@@ -4718,6 +4757,8 @@ class GameEngine {
                     }
                 }
             }
+            this.cancelParserUse();
+            this.clearCommandLine();
             this.setAction('walk');
             this.updateInventoryUI();
             this.goToRoom(data.currentRoomId, playerX, playerY);

@@ -437,6 +437,9 @@
                 overflow-y: auto;
                 overflow-x: hidden;
             }
+            body.title-screen {
+                align-items: center;
+            }
             #game-container {
                 width: 100vw;
                 border: none;
@@ -513,13 +516,20 @@
                 padding: 14px;
             }
         }
+        /* Landscape phones: the controls below the stage must stay reachable. */
+        @media (max-height: 600px) {
+            body:not(.title-screen) {
+                align-items: flex-start;
+                overflow-y: auto;
+            }
+        }
         @media (pointer: coarse) {
             body.classic-mode:not(.title-screen) #save-load-bar,
             body.classic-mode:not(.title-screen) #touch-parser {
                 display: flex;
             }
             body.classic-mode:not(.title-screen) #dpad {
-                display: block;
+                display: flex;
             }
             body.classic-mode:not(.title-screen) #message-area {
                 display: block;
