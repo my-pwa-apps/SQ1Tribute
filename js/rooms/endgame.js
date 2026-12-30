@@ -457,32 +457,7 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillStyle = 'rgba(0,160,80,0.06)'; ctx.fillRect(20, 160, 140, 190);
                 ctx.fillStyle = 'rgba(0,160,80,0.06)'; ctx.fillRect(480, 160, 140, 190);
             } else {
-                // Same shared cels as the epilogue, then the vertical bars are
-                // re-laid on top so the prisoners read as being behind them.
-                drawVgaPerson(ctx, 54, 334, 2, Object.assign({}, CIV_JORV, {
-                    farArm: { side: -1, up: -2.45, lo: -0.2 },
-                    nearArm: { side: 1, up: -2.45, lo: -0.2 }
-                }));
-                drawVgaPerson(ctx, 117, 336, 1.85, Object.assign({}, CIV_MELLA, {
-                    farArm: { side: -1, up: -0.1, lo: 0.12 },
-                    nearArm: { side: 1, up: -2.3, lo: -0.25 }
-                }));
-                drawVgaPerson(ctx, 512, 336, 1.8, Object.assign({}, CIV_CREW_A, {
-                    farArm: { side: -1, up: -0.1, lo: 0.1 },
-                    nearArm: { side: 1, up: -0.1, lo: 0.1 }
-                }));
-                drawVgaPerson(ctx, 578, 334, 1.9, Object.assign({}, CIV_CREW_B, {
-                    farArm: { side: -1, up: -2.3, lo: -0.25 },
-                    nearArm: { side: 1, up: -0.12, lo: 0.1 }
-                }));
-                [[20, 65], [86, 65], [480, 65], [547, 65]].forEach(([bx0, bw]) => {
-                    for (let i = 0; i <= 4; i++) {
-                        ctx.fillStyle = '#445566';
-                        ctx.fillRect(bx0 + Math.floor(i * bw / 4) - 2, 156, 4, 194);
-                        ctx.fillStyle = '#556677';
-                        ctx.fillRect(bx0 + Math.floor(i * bw / 4) - 1, 160, 2, 2);
-                    }
-                });
+                drawBrigCaptives(ctx);
             }
 
             // Corridor lit panels (ceiling recessed)

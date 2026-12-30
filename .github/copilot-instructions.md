@@ -82,6 +82,7 @@ Every room **must** use Sierra-style pseudo-3D perspective. This is non-negotiab
 - **Reference implementation**: the Corridor room (Room 2) and Engine Room (Room 11) are the canonical examples — study them before drawing any new room.
 
 ### Drawing Conventions
+- **Consistent looks:** a ship, character or prop looks the same in every room, cutscene, portrait and item close-up unless the story damages it. Draw it from one shared definition (`js/art.js`: craft, `drawVgaPerson` + `CIV_*`, `drawPlayerBody`, shared props, `ITEM_ICONS`) rather than a scene-local copy.
 - Shared helpers: `stars()`, `metalWall()`, `metalFloor()`, `alarmGlow()`, `alarmLight()`, `gradientRect()`
 - Animations use `eng.animTimer` (ms elapsed) with modular cycles, e.g., `(eng.animTimer % 2400) / 2400`
 - Flashing effects use `Math.floor(Date.now() / 500) % 2`

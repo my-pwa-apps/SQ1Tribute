@@ -520,6 +520,20 @@ test('ambient scheduling pauses with the audio context and resumes once', async 
     expect(result).toEqual({ suspended: 0, resumed: 1 });
 });
 
+test('cutscene Wilkins wears the same coverall as in the rooms', async ({ page }) => {
+    const colors = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 100;
+        canvas.height = 100;
+        const ctx = canvas.getContext('2d');
+        window.drawPlayerBody(ctx, 50, 60, 2, 0, false);
+        const [r, g, b] = ctx.getImageData(50, 44, 1, 1).data;
+        return { torso: [r, g, b] };
+    });
+    // Khaki coverall, not the unmapped white of the source cel.
+    expect(colors.torso[2]).toBeLessThan(200);
+});
+
 test('saves made after progressive hints remain loadable', async ({ page }) => {
     const result = await page.evaluate(() => {
         const engine = window.engine;

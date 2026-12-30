@@ -7,11 +7,11 @@ document.addEventListener('DOMContentLoaded', () => {
     'use strict';
     const STAR_SWEEPER_GAME = StarSweeperContent.game;
 
-    const engine = new GameEngine(STAR_SWEEPER_GAME);
+    const engine = new GameEngine({ ...STAR_SWEEPER_GAME, drawTitleShip: drawShipSilhouette });
     window.engine = engine;
 
     // ========== ITEMS ==========
-    StarSweeperContent.items.forEach(item => engine.registerItem({ ...item }));
+    StarSweeperContent.items.forEach(item => engine.registerItem({ ...item, icon: ITEM_ICONS[item.id] }));
 
     // ========== AGS-INSPIRED DIALOG TREES ==========
 

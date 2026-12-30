@@ -361,11 +361,11 @@ StarSweeper.defineRooms((engine) => {
             ctx.fillRect(474, 299, 46, 3);
             if (!eng.getFlag('has_mop_handle')) {
                 // Full mop with handle
-                ctx.fillStyle = '#281c30';
+                ctx.fillStyle = TITANIUM.edge;
                 ctx.fillRect(500, 172, 10, 142);
-                ctx.fillStyle = '#AA8844';
+                ctx.fillStyle = TITANIUM.body;
                 ctx.fillRect(503, 174, 4, 145);
-                ctx.fillStyle = '#ffe299';
+                ctx.fillStyle = TITANIUM.hi;
                 ctx.fillRect(504, 174, 2, 138);
                 ctx.fillStyle = '#CCCCAA';
                 ctx.fillRect(494, 312, 22, 10);
@@ -378,7 +378,7 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillStyle = '#BBBB99';
                 for (let i = 0; i < 6; i++) ctx.fillRect(486 + i * 4, 328, 2, 4);
                 // Broken stub where handle was
-                ctx.fillStyle = '#886633';
+                ctx.fillStyle = TITANIUM.body;
                 ctx.fillRect(496, 314, 4, 8);
             }
 
@@ -430,7 +430,7 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillRect(270, 60, 100, 4);
                 ctx.fillRect(270, 271, 100, 4);
                 // Mop handle wedged in gap
-                ctx.fillStyle = '#AA8844';
+                ctx.fillStyle = TITANIUM.body;
                 ctx.fillRect(274, 120, 4, 100);
                 ctx.save();
                 ctx.translate(276, 120);
@@ -773,7 +773,7 @@ StarSweeper.defineRooms((engine) => {
                                     // Mop in hands — matching wall art: handle + head pad + strings
                                     const mx = mopX + sweep;
                                     const handleTop = curY - 14 * sc;
-                                    ctx.fillStyle = '#AA8844';
+                                    ctx.fillStyle = TITANIUM.body;
                                     ctx.fillRect(mx - 2, handleTop, 4, 22 * sc);
                                     ctx.fillStyle = '#CCCCAA';
                                     ctx.fillRect(mx - 11, curY + 8 * sc, 22, 10);
@@ -792,7 +792,7 @@ StarSweeper.defineRooms((engine) => {
                                     // Carry mop back in hand until reaching the bucket
                                     if (retP < 0.7) {
                                         const mx = retX + 8;
-                                        ctx.fillStyle = '#AA8844';
+                                        ctx.fillStyle = TITANIUM.body;
                                         ctx.fillRect(mx - 2, curY - 14 * sc, 4, 22 * sc);
                                         ctx.fillStyle = '#CCCCAA';
                                         ctx.fillRect(mx - 11, curY + 8 * sc, 22, 10);

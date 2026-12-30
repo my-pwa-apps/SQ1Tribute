@@ -278,6 +278,7 @@ class GameEngine {
             startY: definition.startY ?? 310,
             onStart: definition.onStart || null,
             drawTitleBackdrop: definition.drawTitleBackdrop || null,
+            drawTitleShip: definition.drawTitleShip || null,
             sound: definition.sound || null,
             soundFactory: definition.soundFactory || null,
             validateSaveFlags: definition.validateSaveFlags || null,
@@ -2117,25 +2118,8 @@ class GameEngine {
         const cy = by + boxSize / 2;
         const t = this.animTimer;
 
-        if (item.id === 'keycard') {
-            ctx.fillStyle = '#00AA00';
-            ctx.fillRect(cx - 16, cy - 12, 32, 24);
-            ctx.fillStyle = '#00FF00';
-            ctx.fillRect(cx - 14, cy - 10, 28, 6);
-            ctx.fillStyle = '#003300';
-            ctx.fillRect(cx - 12, cy - 1, 24, 8);
-            ctx.fillStyle = '#FFFF55';
-            ctx.fillRect(cx + 8, cy + 2, 4, 3);
-        } else if (item.id === 'cartridge') {
-            ctx.fillStyle = '#333333';
-            ctx.fillRect(cx - 14, cy - 18, 28, 36);
-            ctx.fillStyle = '#555555';
-            ctx.fillRect(cx - 12, cy - 16, 24, 10);
-            ctx.fillStyle = '#AA0000';
-            ctx.fillRect(cx - 10, cy - 2, 20, 16);
-            ctx.fillStyle = '#FFFFFF';
-            ctx.font = '8px "Courier New"';
-            ctx.fillText('v3.1', cx - 8, cy + 8);
+        if (item.icon) {
+            item.icon(ctx, cx, cy, t);
         } else if (item.id === 'survival_kit') {
             ctx.fillStyle = '#AA5500';
             ctx.fillRect(cx - 18, cy - 14, 36, 28);
@@ -2144,19 +2128,6 @@ class GameEngine {
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(cx - 4, cy - 4, 8, 16);
             ctx.fillRect(cx - 10, cy + 0, 20, 8);
-        } else if (item.id === 'crystal') {
-            const glow = 0.5 + Math.sin(t / 200) * 0.3;
-            ctx.fillStyle = `rgba(0,255,255,${glow})`;
-            ctx.beginPath();
-            ctx.moveTo(cx, cy - 20);
-            ctx.lineTo(cx + 14, cy - 4);
-            ctx.lineTo(cx + 10, cy + 18);
-            ctx.lineTo(cx - 10, cy + 18);
-            ctx.lineTo(cx - 14, cy - 4);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = '#FFFFFF';
-            ctx.stroke();
         } else if (item.id === 'credits') {
             ctx.fillStyle = '#FFFF55';
             ctx.beginPath();
@@ -2171,14 +2142,6 @@ class GameEngine {
             ctx.textAlign = 'center';
             ctx.fillText('B', cx, cy + 5);
             ctx.textAlign = 'left';
-        } else if (item.id === 'pulsar_ray') {
-            ctx.fillStyle = '#555555';
-            ctx.fillRect(cx - 16, cy - 4, 28, 8);
-            ctx.fillRect(cx - 8, cy + 4, 8, 14);
-            ctx.fillStyle = '#FF5555';
-            ctx.fillRect(cx + 8, cy - 6, 6, 12);
-            ctx.fillStyle = '#FFFF55';
-            ctx.fillRect(cx + 12, cy - 2, 4, 4);
         } else if (item.id === 'drink') {
             ctx.fillStyle = 'rgba(255,255,255,0.4)';
             ctx.fillRect(cx - 10, cy - 16, 20, 32);
@@ -2193,15 +2156,6 @@ class GameEngine {
             ctx.fillRect(cx - 10, cy - 10, 20, 20);
             ctx.fillStyle = '#FFFF55';
             ctx.fillRect(cx - 4, cy - 4, 8, 8);
-        } else if (item.id === 'mop_handle') {
-            ctx.fillStyle = '#AAAAAA';
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.rotate(-Math.PI / 4);
-            ctx.fillRect(-22, -3, 44, 6);
-            ctx.fillStyle = '#DDDDDD';
-            ctx.fillRect(-22, -3, 44, 2);
-            ctx.restore();
         } else if (item.id === 'plasma_cutter') {
             ctx.fillStyle = '#AA0000';
             ctx.fillRect(cx - 14, cy - 8, 28, 16);
@@ -2261,165 +2215,148 @@ class GameEngine {
         ctx.clip();
 
         if (pId === 'bartender') {
-            // Grix: Green 3-eyed alien bartender
-            ctx.fillStyle = '#1a0033';
+            // Grix: same teal head, three eyes and beige apron as behind the bar
+            ctx.fillStyle = '#2a0c18';
             ctx.fillRect(bx + 3, by + 3, boxSize - 6, boxSize - 6);
-            // Shoulders & purple apron
-            ctx.fillStyle = '#3a883a';
-            ctx.fillRect(cx - 16, cy + 10, 32, 18);
-            ctx.fillStyle = '#660066';
-            ctx.fillRect(cx - 10, cy + 12, 20, 16);
-            ctx.fillStyle = '#FFDD55';
-            ctx.fillRect(cx - 8, cy + 13, 3, 3); // Badge
-            // Head (alien teardrop/egg shape)
-            ctx.fillStyle = '#44AA44';
-            ctx.beginPath();
-            ctx.ellipse(cx, cy - 2, 14, 16, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#227722';
-            ctx.fillRect(cx - 11, cy - 14, 4, 3);
-            ctx.fillRect(cx + 7, cy - 12, 3, 3);
-            // Antennae
-            ctx.strokeStyle = '#44AA44';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(cx - 6, cy - 16); ctx.lineTo(cx - 10, cy - 22);
-            ctx.moveTo(cx + 6, cy - 16); ctx.lineTo(cx + 10, cy - 22);
-            ctx.stroke();
-            ctx.fillStyle = '#FFFF55';
-            ctx.fillRect(cx - 12, cy - 24, 4, 4);
-            ctx.fillRect(cx + 8, cy - 24, 4, 4);
-            // Grix keeps his third eye on the till.
-            ctx.fillStyle = '#98ee72';
-            ctx.fillRect(cx - 11, cy - 10, 2, 8);
-            ctx.fillRect(cx - 9, cy - 14, 3, 3);
-            ctx.fillStyle = '#185333';
-            ctx.fillRect(cx + 10, cy, 2, 6);
-            ctx.fillRect(cx + 6, cy + 8, 4, 2);
-            // 3 Eyes
-            if (isBlinking) {
-                ctx.fillStyle = '#227722';
-                ctx.fillRect(cx - 8, cy - 4, 6, 2);
-                ctx.fillRect(cx + 2, cy - 4, 6, 2);
-                ctx.fillRect(cx - 3, cy - 10, 6, 2);
-            } else {
-                ctx.fillStyle = '#FFFF00';
-                ctx.fillRect(cx - 8, cy - 5, 5, 4);
-                ctx.fillRect(cx + 3, cy - 5, 5, 4);
-                ctx.fillRect(cx - 3, cy - 11, 6, 5);
-                ctx.fillStyle = '#000000';
-                ctx.fillRect(cx - 6, cy - 4, 2, 3);
-                ctx.fillRect(cx + 4, cy - 4, 2, 3);
-                const glance = Math.floor(t / 1100) % 3 - 1;
-                ctx.fillRect(cx - 1 + glance, cy - 10, 2, 3);
+            ctx.fillStyle = '#3f854e';
+            ctx.fillRect(cx - 18, cy + 12, 36, 14);
+            ctx.fillStyle = '#67bd68';
+            ctx.fillRect(cx - 18, cy + 12, 7, 14);
+            ctx.fillStyle = '#CCBB99';
+            ctx.fillRect(cx - 11, cy + 15, 22, 11);
+            ctx.fillStyle = '#133027';
+            ctx.fillRect(cx - 16, cy - 20, 32, 33);
+            ctx.fillStyle = '#44AA88';
+            ctx.fillRect(cx - 13, cy - 20, 26, 32);
+            ctx.fillRect(cx - 16, cy - 16, 32, 18);
+            ctx.fillStyle = '#33AA77';
+            ctx.fillRect(cx - 11, cy - 17, 3, 3);
+            ctx.fillRect(cx + 8, cy - 10, 3, 3);
+            ctx.fillStyle = '#339966';
+            ctx.fillRect(cx - 11, cy - (emphasis ? 13 : 11), 8, 2);
+            ctx.fillRect(cx + 3, cy - 11, 8, 2);
+            // Three eyes; the lower one sits between the other two.
+            const eyes = [[-10, -9], [4, -9], [-3, -2]];
+            for (const [ex, ey] of eyes) {
+                if (isBlinking) {
+                    ctx.fillStyle = '#2b7a5c';
+                    ctx.fillRect(cx + ex, cy + ey + 2, 6, 2);
+                } else {
+                    ctx.fillStyle = '#DDDD55';
+                    ctx.fillRect(cx + ex, cy + ey, 6, 5);
+                    ctx.fillStyle = '#111100';
+                    const glance = ey === -2 ? Math.floor(t / 1100) % 3 - 1 : 0;
+                    ctx.fillRect(cx + ex + 2 + glance, cy + ey + 1, 3, 3);
+                }
             }
-            // Mouth
-            ctx.fillStyle = mouthOpen ? '#000000' : '#227722';
-            if (mouthOpen) {
-                ctx.fillRect(cx - 5, cy + 4, 10, 5);
-                ctx.fillStyle = '#AAFFAA';
-                ctx.fillRect(cx - 3, cy + 4, 6, 2);
-            } else {
-                ctx.fillRect(cx - 6, cy + 5, 12, 2);
-            }
+            // Wide grin
+            ctx.fillStyle = mouthOpen ? '#111100' : '#337755';
+            ctx.fillRect(cx - 7, cy + 6, 14, mouthOpen ? 5 : 3);
         } else if (pId === 'zorthak') {
-            // Zorthak: Scruffy reptilian alien pilot with goggles
-            ctx.fillStyle = '#2a1a08';
+            // Zorthak: same ruddy hide, blue goggles, scarf and patched jacket as at his table
+            ctx.fillStyle = '#2a1018';
             ctx.fillRect(bx + 3, by + 3, boxSize - 6, boxSize - 6);
-            // Flight jacket
-            ctx.fillStyle = '#8B4513';
-            ctx.fillRect(cx - 16, cy + 10, 32, 18);
-            ctx.fillStyle = '#D2691E';
-            ctx.fillRect(cx - 12, cy + 12, 24, 16);
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(cx - 14, cy + 9, 28, 4);
+            ctx.fillStyle = '#664422';
+            ctx.fillRect(cx - 18, cy + 13, 36, 13);
+            ctx.fillStyle = '#553311';
+            ctx.fillRect(cx - 9, cy + 15, 4, 11);
+            ctx.fillRect(cx + 5, cy + 15, 4, 11);
+            ctx.fillStyle = '#CC4444';
+            ctx.fillRect(cx - 17, cy + 18, 6, 6);
+            ctx.fillStyle = '#4444CC';
+            ctx.fillRect(cx + 11, cy + 20, 5, 5);
+            ctx.fillStyle = '#CC6633';
+            ctx.fillRect(cx - 14, cy + 11, 28, 4);
             // Head
-            ctx.fillStyle = '#A08060';
-            ctx.fillRect(cx - 12, cy - 12, 24, 22);
-            // Aviator cap & goggles
-            ctx.fillStyle = '#4A2A0A';
-            ctx.fillRect(cx - 13, cy - 16, 26, 8);
-            ctx.fillRect(cx - 14, cy - 10, 3, 14);
-            ctx.fillRect(cx + 11, cy - 10, 3, 14);
-            // Goggles rested on forehead
-            ctx.fillStyle = '#111111';
-            ctx.fillRect(cx - 10, cy - 14, 20, 5);
-            ctx.fillStyle = '#FFAA00';
-            ctx.fillRect(cx - 9, cy - 13, 7, 3);
-            ctx.fillRect(cx + 2, cy - 13, 7, 3);
-            // Zorthak raises one eyebrow beneath his goggles.
-            ctx.fillStyle = '#442419';
-            ctx.fillRect(cx - 9, cy - (emphasis ? 8 : 6), 7, 2);
-            ctx.fillRect(cx + 3, cy - 6, 6, 2);
-            ctx.fillStyle = '#fff6ad';
-            if (glint < 6) {
-                ctx.fillRect(cx - 9 + glint, cy - 13, 2, 2);
-                ctx.fillRect(cx + 2 + glint, cy - 13, 2, 2);
-            }
-            // Eyes
+            ctx.fillStyle = '#AA6655';
+            ctx.fillRect(cx - 13, cy - 18, 26, 30);
+            ctx.fillStyle = '#996655';
+            ctx.fillRect(cx - 10, cy - 6, 2, 2);
+            ctx.fillRect(cx + 8, cy - 9, 2, 2);
+            // Goggles pushed up on the forehead
+            ctx.fillStyle = '#222222';
+            ctx.fillRect(cx - 14, cy - 15, 28, 4);
+            ctx.fillStyle = '#334455';
+            ctx.fillRect(cx - 12, cy - 18, 24, 8);
+            ctx.fillStyle = '#446688';
+            ctx.fillRect(cx - 10, cy - 16, 9, 5);
+            ctx.fillRect(cx + 1, cy - 16, 9, 5);
+            ctx.fillStyle = '#5588AA';
+            ctx.fillRect(cx - 9 + (glint < 6 ? glint : 0), cy - 16, 2, 2);
+            ctx.fillRect(cx + 2 + (glint < 6 ? glint : 0), cy - 16, 2, 2);
+            // One raised brow beneath the goggles
+            ctx.fillStyle = '#773322';
+            ctx.fillRect(cx - 10, cy - (emphasis ? 8 : 7), 7, 2);
+            ctx.fillRect(cx + 3, cy - 7, 7, 2);
+            // Slightly bloodshot eyes
             if (isBlinking) {
-                ctx.fillStyle = '#4A2A0A';
-                ctx.fillRect(cx - 8, cy - 3, 5, 2);
-                ctx.fillRect(cx + 3, cy - 3, 5, 2);
+                ctx.fillStyle = '#884433';
+                ctx.fillRect(cx - 9, cy - 2, 6, 2);
+                ctx.fillRect(cx + 3, cy - 2, 6, 2);
             } else {
-                ctx.fillStyle = '#FFFF55';
-                ctx.fillRect(cx - 8, cy - 4, 5, 4);
-                ctx.fillRect(cx + 3, cy - 4, 5, 4);
-                ctx.fillStyle = '#AA0000';
-                ctx.fillRect(cx - 6, cy - 4, 2, 4);
-                ctx.fillRect(cx + 5, cy - 4, 2, 4);
+                ctx.fillStyle = '#DDCCBB';
+                ctx.fillRect(cx - 10, cy - 4, 7, 5);
+                ctx.fillRect(cx + 3, cy - 4, 7, 5);
+                ctx.fillStyle = '#884422';
+                ctx.fillRect(cx - 7, cy - 3, 3, 3);
+                ctx.fillRect(cx + 5, cy - 3, 3, 3);
+                ctx.fillStyle = '#221100';
+                ctx.fillRect(cx - 6, cy - 3, 1, 3);
+                ctx.fillRect(cx + 6, cy - 3, 1, 3);
             }
-            // Scruff / stubble
-            ctx.fillStyle = '#5A3A1A';
-            ctx.fillRect(cx - 8, cy + 4, 16, 5);
-            // Mouth
-            ctx.fillStyle = mouthOpen ? '#000000' : '#331100';
-            ctx.fillRect(cx - 5, cy + 5, 10, mouthOpen ? 4 : 2);
+            ctx.fillStyle = '#996655';
+            ctx.fillRect(cx - 1, cy, 3, 6);
+            ctx.fillStyle = 'rgba(40,30,20,0.3)';
+            ctx.fillRect(cx - 10, cy + 5, 20, 7);
+            // Weary frown
+            ctx.fillStyle = mouthOpen ? '#331100' : '#884433';
+            ctx.fillRect(cx - 6, cy + 7, 12, mouthOpen ? 4 : 2);
+            if (!mouthOpen) {
+                ctx.fillRect(cx - 7, cy + 8, 2, 2);
+                ctx.fillRect(cx + 5, cy + 8, 2, 2);
+            }
         } else if (pId === 'korvak') {
-            // Korvak: Wounded starship engineer
+            // Korvak: same dark hair and blue engineering coveralls as his sprite
             ctx.fillStyle = '#1a1a2e';
             ctx.fillRect(bx + 3, by + 3, boxSize - 6, boxSize - 6);
-            // Fleet uniform
-            ctx.fillStyle = '#AA0000';
-            ctx.fillRect(cx - 16, cy + 10, 32, 18);
-            ctx.fillStyle = '#FFD700';
-            ctx.fillRect(cx - 6, cy + 10, 12, 18);
-            // Head
-            ctx.fillStyle = '#DDAA88';
-            ctx.fillRect(cx - 11, cy - 11, 22, 22);
-            // Grey hair
-            ctx.fillStyle = '#bdbde0';
-            ctx.fillRect(cx - 12, cy - 16, 24, 7);
-            ctx.fillRect(cx - 13, cy - 12, 3, 10);
-            ctx.fillRect(cx + 10, cy - 12, 3, 10);
-            // Bandage across head
-            ctx.fillStyle = '#EEEEEE';
-            ctx.fillRect(cx - 12, cy - 11, 24, 5);
-            ctx.fillStyle = '#AA2222';
-            ctx.fillRect(cx + 2, cy - 10, 4, 3);
-            // Tired eyes and a furrowed brow under Korvak's bandage.
-            ctx.fillStyle = '#af7156';
-            ctx.fillRect(cx - 10, cy + 1, 6, 2);
-            ctx.fillRect(cx + 5, cy + 1, 5, 2);
-            ctx.fillRect(cx + 8, cy + 3, 3, 6);
-            ctx.fillStyle = '#69443b';
-            ctx.fillRect(cx - 8, cy - 6, 5, 2);
-            ctx.fillRect(cx + 3, cy - 6, 5, 2);
+            ctx.fillStyle = '#365b83';
+            ctx.fillRect(cx - 18, cy + 11, 36, 15);
+            ctx.fillStyle = '#5681ab';
+            ctx.fillRect(cx - 16, cy + 12, 6, 14);
+            ctx.fillStyle = '#8aa9c2';
+            ctx.fillRect(cx - 8, cy + 11, 16, 3);
+            ctx.fillStyle = '#ff8833';
+            ctx.fillRect(cx + 8, cy + 17, 5, 5);
+            ctx.fillStyle = '#b97b55';
+            ctx.fillRect(cx - 11, cy - 13, 22, 25);
+            ctx.fillStyle = '#d9a078';
+            ctx.fillRect(cx - 9, cy - 11, 8, 9);
+            ctx.fillStyle = '#79472f';
+            ctx.fillRect(cx + 7, cy - 11, 4, 21);
+            ctx.fillStyle = '#423733';
+            ctx.fillRect(cx - 12, cy - 18, 24, 9);
+            ctx.fillRect(cx - 13, cy - 13, 3, 9);
+            ctx.fillRect(cx + 10, cy - 13, 3, 9);
+            ctx.fillStyle = '#71645e';
+            ctx.fillRect(cx - 7, cy - 17, 11, 3);
+            // Tired eyes and a furrowed brow
+            ctx.fillStyle = '#241b19';
+            ctx.fillRect(cx - 8, cy - 6, 6, 2);
+            ctx.fillRect(cx + 2, cy - 6, 6, 2);
             if (isBlinking || (speaking && t % 1700 < 200)) {
-                ctx.fillStyle = '#553322';
-                ctx.fillRect(cx - 8, cy - 3, 5, 2);
-                ctx.fillRect(cx + 3, cy - 3, 5, 2);
+                ctx.fillStyle = '#79472f';
+                ctx.fillRect(cx - 8, cy - 2, 5, 2);
+                ctx.fillRect(cx + 3, cy - 2, 5, 2);
             } else {
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(cx - 8, cy - 4, 5, 3);
-                ctx.fillRect(cx + 3, cy - 4, 5, 3);
-                ctx.fillStyle = '#336699';
-                ctx.fillRect(cx - 6, cy - 4, 3, 3);
-                ctx.fillRect(cx + 4, cy - 4, 3, 3);
+                ctx.fillStyle = '#F2F0E2';
+                ctx.fillRect(cx - 8, cy - 3, 5, 4);
+                ctx.fillRect(cx + 3, cy - 3, 5, 4);
+                ctx.fillStyle = '#466c83';
+                ctx.fillRect(cx - 6, cy - 3, 3, 3);
+                ctx.fillRect(cx + 4, cy - 3, 3, 3);
             }
-            // Mouth
-            ctx.fillStyle = mouthOpen ? '#331111' : '#552211';
-            ctx.fillRect(cx - 5, cy + 4, 10, mouthOpen ? 4 : 2);
+            ctx.fillStyle = '#7d3f31';
+            ctx.fillRect(cx - 5, cy + 5, 10, mouthOpen ? 4 : 2);
         } else if (pId === 'pipz') {
             // Pipz: Young girl stowaway with oversized space helmet
             ctx.fillStyle = '#221122';
@@ -3624,6 +3561,10 @@ class GameEngine {
                 ctx.fillRect(trailX, shipY - 1, 4, 2);
             }
         }
+        if (this.game.drawTitleShip) {
+            // The same vessel the story shows, so the title does not invent a second ship.
+            this.game.drawTitleShip(ctx, shipX, shipY, 0.65);
+        } else {
         // Ship hull
         ctx.fillStyle = '#667788';
         ctx.beginPath();
@@ -3662,6 +3603,7 @@ class GameEngine {
         ctx.fillStyle = `rgba(80,200,255,${eGlow})`;
         ctx.fillRect(shipX - 44 * shipS, shipY - 5 * shipS, 3 * shipS, 2 * shipS);
         ctx.fillRect(shipX - 44 * shipS, shipY + 3 * shipS, 3 * shipS, 2 * shipS);
+        }
         }
 
         // ---- Title text (SQ1 style: big, dramatic, spaced out) ----

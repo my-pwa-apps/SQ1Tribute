@@ -33,6 +33,128 @@ function pixelText(ctx, text, x, y) {
     }
 }
 
+// ========== SHARED PROPS ==========
+// Anything the player sees both in a scene and elsewhere (close-up, cutscene)
+// is defined once here so it cannot drift apart.
+const TITANIUM = { edge: '#281c30', body: '#9aa0b4', hi: '#e4e8f4' };
+
+/** The Mark IV as displayed in Tiny's case; (x, y) is the top-left of a 69x22 sprite. */
+function drawPulsarRay(ctx, x, y) {
+    const r = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(x + dx, y + dy, w, h); };
+    r('#888899', 0, 3, 45, 18);
+    r('#666677', 0, 7, 15, 14);
+    r('#555566', 2, 9, 11, 10);
+    r('#777788', 3, 11, 9, 1); r('#777788', 3, 14, 9, 1); r('#777788', 3, 17, 9, 1);
+    r('#AAAACC', 45, 7, 22, 8);
+    r('#CCDDFF', 65, 8, 4, 6);
+    r('#444455', 18, 17, 3, 5);
+    r('#999AAA', 25, 0, 18, 5);
+    r('#AABBCC', 27, 1, 4, 3);
+}
+
+/** Zorthak's glass: empty on his table, green Keronian ale once bought. */
+function drawAleGlass(ctx, x, y, full) {
+    ctx.fillStyle = 'rgba(160,160,210,0.3)';
+    ctx.fillRect(x, y, 12, 14);
+    ctx.fillStyle = 'rgba(140,140,190,0.2)';
+    ctx.fillRect(x + 2, y - 2, 8, 3);
+    if (full) {
+        ctx.fillStyle = '#44cc44';
+        ctx.fillRect(x + 2, y + 3, 8, 10);
+        ctx.fillStyle = '#aaffaa';
+        ctx.fillRect(x + 2, y + 3, 8, 2);
+    }
+}
+
+/** Inventory close-up art for items whose look is established in the world.
+ *  Each draws centred on (cx, cy) inside the 56px close-up box. */
+const ITEM_ICONS = {
+    keycard(ctx, cx, cy) {
+        // Dr. Chen's white badge with its blue header stripe and photo.
+        const r = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(cx + dx, cy + dy, w, h); };
+        r('#888877', -21, -14, 42, 28);
+        r('#DDDDCC', -20, -13, 40, 26);
+        r('#3344AA', -18, -11, 36, 7);
+        r('#FFFF55', 13, -10, 4, 4);
+        r('#c99a7a', -16, -1, 9, 11);
+        r('#222233', -16, -2, 9, 4);
+        r('#777777', -3, 0, 20, 2); r('#777777', -3, 5, 14, 2);
+    },
+    cartridge(ctx, cx, cy) {
+        const r = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(cx + dx, cy + dy, w, h); };
+        r('#776620', -20, -13, 40, 26);
+        r('#CCAA33', -18, -11, 36, 22);
+        r('#EED266', -18, -11, 36, 3);
+        r('#1a2618', -13, -4, 26, 9);
+        r('#66ff88', -10, -1, 20, 2);
+        for (let i = 0; i < 6; i++) r('#888877', -14 + i * 5, 13, 3, 4);
+    },
+    pulsar_ray(ctx, cx, cy) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(0.7, 0.7);
+        drawPulsarRay(ctx, -34, -11);
+        ctx.restore();
+    },
+    crystal(ctx, cx, cy) {
+        // A cut from the teal cluster in the cave.
+        const spike = (x, base, w, h, color) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(cx + x, cy + base);
+            ctx.lineTo(cx + x + w / 2, cy + base - h);
+            ctx.lineTo(cx + x + w, cy + base);
+            ctx.closePath(); ctx.fill();
+        };
+        spike(-18, 17, 14, 26, '#28b4a0');
+        spike(4, 17, 14, 22, '#28beaa');
+        spike(-9, 19, 18, 40, '#3cdcc8');
+        ctx.fillStyle = '#c8fffa';
+        ctx.fillRect(cx - 3, cy - 8, 3, 3);
+        ctx.fillRect(cx + 9, cy + 3, 2, 2);
+    },
+    mop_handle(ctx, cx, cy) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-Math.PI / 4);
+        ctx.fillStyle = TITANIUM.edge;
+        ctx.fillRect(-24, -4, 48, 8);
+        ctx.fillStyle = TITANIUM.body;
+        ctx.fillRect(-23, -3, 46, 6);
+        ctx.fillStyle = TITANIUM.hi;
+        ctx.fillRect(-23, -2, 46, 2);
+        ctx.restore();
+    },
+    prisoner_badge(ctx, cx, cy) {
+        const r = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(cx + dx, cy + dy, w, h); };
+        r('#2a3322', -13, -19, 26, 38);
+        r('#8a9478', -11, -17, 22, 34);
+        r('#000044', -3, -15, 6, 4);
+        r('#222222', -11, -7, 22, 6);
+        r('#55FF55', -7, 3, 5, 5);
+        r('#2a3322', 1, 3, 7, 2); r('#2a3322', 1, 7, 7, 2); r('#2a3322', -7, 12, 15, 2);
+    },
+    cargo_manifest(ctx, cx, cy) {
+        const r = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(cx + dx, cy + dy, w, h); };
+        r('#33404a', -18, -20, 36, 40);
+        r('#7c8b9a', -16, -18, 32, 36);
+        r('#FF8833', -16, -18, 32, 4);
+        r('#0d1e0d', -13, -11, 26, 25);
+        for (let i = 0; i < 5; i++) r(i === 2 ? '#222222' : '#33cc55', -11, -8 + i * 4, i % 2 ? 15 : 21, 2);
+    },
+    frequency_chip(ctx, cx, cy) {
+        const r = (color, dx, dy, w, h) => { ctx.fillStyle = color; ctx.fillRect(cx + dx, cy + dy, w, h); };
+        for (let i = 0; i < 4; i++) {
+            r('#d9b848', -18, -10 + i * 6, 5, 3);
+            r('#d9b848', 13, -10 + i * 6, 5, 3);
+        }
+        r('#10261c', -13, -14, 26, 28);
+        r('#1f5a3c', -11, -12, 22, 24);
+        r('#222222', -6, -6, 12, 12);
+        r('#FF8833', -3, -3, 6, 6);
+    }
+};
+
 /** Paint a small logical surface, then map it into a wall trapezoid one
  * pixel column at a time. Canvas affine transforms can only shear text;
  * this also compresses glyphs toward the vanishing edge. */
@@ -1126,6 +1248,33 @@ const CIV_KORVAK = {
     eye: '#466c83', mouth: '#7d3f31'
 };
 
+// Where each captive stands behind the brig bars, and where they gather once free.
+const BRIG_CAPTIVES = [
+    { civ: CIV_JORV, x: 54, feet: 334, s: 2, meet: 244, arms: [[-2.45, -0.2], [-2.45, -0.2]] },
+    { civ: CIV_MELLA, x: 117, feet: 336, s: 1.85, meet: 280, arms: [[-0.1, 0.12], [-2.3, -0.25]] },
+    { civ: CIV_CREW_A, x: 512, feet: 336, s: 1.8, meet: 362, arms: [[-0.1, 0.1], [-0.1, 0.1]] },
+    { civ: CIV_CREW_B, x: 578, feet: 334, s: 1.9, meet: 396, arms: [[-2.3, -0.25], [-0.12, 0.1]] }
+];
+
+function drawBrigCaptives(ctx) {
+    for (const c of BRIG_CAPTIVES) {
+        const [[farUp, farLo], [nearUp, nearLo]] = c.arms;
+        drawVgaPerson(ctx, c.x, c.feet, c.s, Object.assign({}, c.civ, {
+            farArm: { side: -1, up: farUp, lo: farLo },
+            nearArm: { side: 1, up: nearUp, lo: nearLo }
+        }));
+    }
+    // Bars are re-laid on top so the captives read as being behind them.
+    [[20, 65], [86, 65], [480, 65], [547, 65]].forEach(([bx0, bw]) => {
+        for (let i = 0; i <= 4; i++) {
+            ctx.fillStyle = '#445566';
+            ctx.fillRect(bx0 + Math.floor(i * bw / 4) - 2, 156, 4, 194);
+            ctx.fillStyle = '#556677';
+            ctx.fillRect(bx0 + Math.floor(i * bw / 4) - 1, 160, 2, 2);
+        }
+    });
+}
+
 function drawPipzReunion(ctx, w, h) {
     const bwL = 155, bwR = 485, bwT = 72, bwB = 250;
     const path = (pts) => {
@@ -1372,44 +1521,23 @@ function cutsceneVictoryEscape(ctx, w, h, progress, elapsed) {
         // Floor
         ctx.fillStyle = '#0f1a0f';
         ctx.fillRect(0, h * 0.65, w, h * 0.35);
-        // Running player — same janitor palette as the in-room sprite
+        // Running player — the same cel as in every room, carrying the drive core
         const runFrame = Math.floor(elapsed / 150) % 2;
         const px = w * 0.5 + Math.sin(elapsed * 0.005) * 10;
-        const groundY = h * 0.65;
-        // Body
-        ctx.fillStyle = PLAYER_PALETTE.suit;
-        ctx.fillRect(px - 6, groundY - 35, 12, 25);
-        ctx.fillStyle = PLAYER_PALETTE.suitShadow;
-        ctx.fillRect(px - 6, groundY - 35, 2, 25);
-        ctx.fillStyle = PLAYER_PALETTE.belt;
-        ctx.fillRect(px - 6, groundY - 13, 12, 3);
-        // Head
-        ctx.fillStyle = PLAYER_PALETTE.skin;
-        ctx.fillRect(px - 5, groundY - 49, 10, 9);
-        ctx.fillStyle = PLAYER_PALETTE.hair;
-        ctx.fillRect(px - 5, groundY - 51, 10, 4);
-        // Legs (running animation)
-        ctx.fillStyle = PLAYER_PALETTE.legs;
-        if (runFrame) {
-            ctx.fillRect(px - 5, groundY - 10, 4, 14);
-            ctx.fillRect(px + 3, groundY - 8, 4, 10);
-        } else {
-            ctx.fillRect(px - 5, groundY - 8, 4, 10);
-            ctx.fillRect(px + 3, groundY - 10, 4, 14);
-        }
-        ctx.fillStyle = PLAYER_PALETTE.boots;
-        ctx.fillRect(px - 5, groundY + 2, 4, 3);
-        ctx.fillRect(px + 3, groundY + 2, 4, 3);
-        // Arm swinging from the shoulder, carrying the drive
-        ctx.fillStyle = PLAYER_PALETTE.suit;
-        ctx.fillRect(px + 6, groundY - 33, 3, 6);
-        ctx.fillStyle = PLAYER_PALETTE.skin;
-        ctx.fillRect(px + 6 + runFrame * 2, groundY - 27, 3, 5);
-        // Holding Quantum Drive (AGI-style: solid color halo)
-        ctx.fillStyle = '#55FFFF';
-        ctx.fillRect(px + 6 + runFrame * 2, groundY - 30, 10, 10);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(px + 8 + runFrame * 2, groundY - 28, 6, 6);
+        const s = 2;
+        const py = h * 0.65 - 6 * s;
+        drawPlayerBody(ctx, px, py, s, 0.5, true,
+            { leftLeg: runFrame ? -2 * s : 0, rightLeg: runFrame ? 0 : -2 * s });
+        const dx = px + 5 * s + runFrame * 2;
+        const dy = py - 9 * s;
+        ctx.fillStyle = '#445566';
+        ctx.fillRect(dx, dy, 16, 18);
+        ctx.fillStyle = '#556677';
+        ctx.fillRect(dx + 2, dy + 2, 12, 14);
+        ctx.fillStyle = '#64c8ff';
+        ctx.fillRect(dx + 4, dy + 4, 8, 8);
+        ctx.fillStyle = '#96dcff';
+        ctx.fillRect(dx + 6, dy + 6, 4, 4);
         // Red alarm flashing
         if (Math.floor(elapsed / 250) % 2) {
             ctx.fillStyle = 'rgba(255,0,0,0.1)';
@@ -1734,9 +1862,13 @@ function cutsceneFreighterCrash(ctx, w, h, progress, elapsed) {
         ctx.fillStyle = 'rgba(180,140,80,' + (0.5 - p * 0.3) + ')';
         ctx.beginPath(); ctx.arc(w * 0.5, h * 0.65, cr, Math.PI, 0); ctx.fill();
         if (p > 0.4) {
-            const wp = (p - 0.4) / 0.6;
-            ctx.fillStyle = 'rgba(50,60,70,' + wp + ')';
-            ctx.fillRect(w * 0.35, h * 0.63, w * 0.3, 8);
+            // The same Ironclad Star the player later explores, nose-down in the dust.
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, (p - 0.4) / 0.4);
+            ctx.translate(w * 0.5, h * 0.6);
+            ctx.rotate(0.08);
+            drawFreighter(ctx, 0, 0, 1, true);
+            ctx.restore();
         }
         ctx.fillStyle = '#fff'; ctx.font = 'bold 16px "Courier New"'; ctx.textAlign = 'center';
         ctx.fillText('CRASH SITE LOCATED', w / 2, h - 30); ctx.textAlign = 'left';
@@ -1744,71 +1876,72 @@ function cutsceneFreighterCrash(ctx, w, h, progress, elapsed) {
 }
 
 // CUTSCENE 6: Brig prisoner rescue
+// Plays over the brig itself with the same captive cels, so the people who
+// walk out of the cells are the people the player saw behind the bars.
 function cutsceneBrigRescue(ctx, w, h, progress, elapsed, releaseMethod) {
-    ctx.fillStyle = '#0a1a0a'; ctx.fillRect(0, 0, w, h);
+    engine.rooms.draknoid_brig.draw(ctx, w, h, engine);
+    const caption = (text, color) => {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(w / 2 - 150, h - 46, 300, 24);
+        ctx.fillStyle = color; ctx.font = '14px "Courier New"'; ctx.textAlign = 'center';
+        ctx.fillText(text, w / 2, h - 30); ctx.textAlign = 'left';
+    };
+
     if (progress < 0.35) {
         const p = progress / 0.35;
-        ctx.fillStyle = '#0a1a0a'; ctx.fillRect(0, 0, w, h);
-        drawDoorway(ctx, w * 0.35, h * 0.15, w * 0.3, h * 0.65, 'BRIG-7', false, '#2a5a2a');
+        drawBrigCaptives(ctx);
         if (releaseMethod === 'prisoner_badge') {
-            const readerX = w * 0.68, readerY = h * 0.48;
-            ctx.fillStyle = '#333344'; ctx.fillRect(readerX - 18, readerY - 30, 36, 60);
-            ctx.fillStyle = Math.floor(elapsed / 180) % 2 ? '#55FF55' : '#228822';
-            ctx.fillRect(readerX - 11, readerY - 20, 22, 14);
-            ctx.fillStyle = '#CCCC88'; ctx.fillRect(readerX - 15, readerY + 2, 30, 16);
-            ctx.fillStyle = '#334455'; ctx.fillRect(readerX - 12, readerY + 5, 24, 10);
-            ctx.fillStyle = '#8f8'; ctx.font = '12px "Courier New"'; ctx.textAlign = 'center';
-            ctx.fillText('CLEARANCE ACCEPTED', w / 2, h - 30); ctx.textAlign = 'left';
+            ctx.strokeStyle = Math.floor(elapsed / 180) % 2 ? '#55FF55' : '#228822';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(146, 236, 42, 68);
+            caption('CLEARANCE ACCEPTED', '#88ff88');
         } else {
-            const cutY = h * 0.15 + p * h * 0.65;
-            ctx.fillStyle = 'rgba(255,200,50,' + (0.9 - p * 0.2) + ')';
-            ctx.beginPath(); ctx.arc(w * 0.35, cutY, 5, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,200,0.6)';
-            ctx.beginPath(); ctx.arc(w * 0.35, cutY, 2, 0, Math.PI * 2); ctx.fill();
+            const cutY = 160 + p * 186;
+            ctx.fillStyle = 'rgba(255,200,50,0.9)';
+            ctx.beginPath(); ctx.arc(150, cutY, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffc8';
+            ctx.fillRect(148, cutY - 2, 4, 4);
             for (let i = 0; i < 5; i++) {
-                const sx = w * 0.35 + Math.cos(elapsed * 0.02 + i) * (3 + i * 2);
-                const sy = cutY + Math.sin(elapsed * 0.015 + i) * (3 + i);
-                ctx.fillStyle = 'rgba(255,220,80,' + (0.7 - i * 0.1) + ')';
-                ctx.fillRect(sx, sy, 2, 2);
+                ctx.fillStyle = 'rgba(255,220,80,' + (0.8 - i * 0.12) + ')';
+                ctx.fillRect(150 + Math.cos(elapsed * 0.02 + i) * (4 + i * 3),
+                    cutY + Math.sin(elapsed * 0.015 + i) * (4 + i * 2), 2, 2);
             }
-            ctx.fillStyle = '#ff8'; ctx.font = '12px "Courier New"'; ctx.textAlign = 'center';
-            ctx.fillText('Cutting through...', w / 2, h - 30); ctx.textAlign = 'left';
+            caption('Cutting through...', '#ffff88');
         }
-    } else if (progress < 0.65) {
-        const p = (progress - 0.35) / 0.3;
-        ctx.fillStyle = '#0a1a0a'; ctx.fillRect(0, 0, w, h);
-        drawDoorway(ctx, w * 0.35, h * 0.15, w * 0.3, h * 0.65, null, true);
-        // Prisoners emerging
-        const p1x = w * 0.5 + p * 60;
-        const p2x = w * 0.5 + p * 36;
-        ctx.fillStyle = '#AA7755';
-        ctx.fillRect(p1x, h * 0.55, 12, 25);
-        ctx.beginPath(); ctx.arc(p1x + 6, h * 0.52, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#886644';
-        ctx.fillRect(p2x, h * 0.6, 12, 22);
-        ctx.beginPath(); ctx.arc(p2x + 6, h * 0.57, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = '12px "Courier New"'; ctx.textAlign = 'center';
-        ctx.fillText('"They\'re alive!"', w / 2, h - 30); ctx.textAlign = 'left';
-    } else {
-        const p = (progress - 0.65) / 0.35;
-        ctx.fillStyle = '#0a1a0a'; ctx.fillRect(0, 0, w, h);
+        return;
+    }
+
+    const escaping = progress >= 0.65;
+    const p = escaping ? (progress - 0.65) / 0.35 : (progress - 0.35) / 0.3;
+    const lerp = (a, b) => a + (b - a) * Math.min(1, p);
+    const bob = Math.floor(elapsed / 160) % 2;
+    const people = BRIG_CAPTIVES.map((c, i) => {
+        const feet = escaping ? lerp(348, 286) - (i % 2) * 4 : lerp(c.feet, 348);
+        return {
+            feet,
+            draw: () => drawVgaPerson(ctx, escaping ? lerp(c.meet, 290 + i * 18) : lerp(c.x, c.meet),
+                feet - (bob && (i % 2) ? 2 : 0), escaping ? lerp(c.s, c.s * 0.65) : c.s,
+                Object.assign({}, c.civ, {
+                    farArm: { side: -1, up: -0.1, lo: 0.1 },
+                    nearArm: { side: 1, up: -0.1, lo: 0.1 }
+                }))
+        };
+    });
+    const egoFeet = escaping ? lerp(362, 300) : 362;
+    const egoScale = escaping ? lerp(2, 1.35) : 2;
+    people.push({
+        feet: egoFeet,
+        draw: () => drawPlayerBody(ctx, 320, egoFeet - 12 * egoScale - (bob ? 2 : 0), egoScale, 0)
+    });
+    people.sort((a, b) => a.feet - b.feet).forEach(person => person.draw());
+
+    if (escaping) {
         if (Math.floor(elapsed / 300) % 2) { ctx.fillStyle = 'rgba(255,0,0,0.08)'; ctx.fillRect(0, 0, w, h); }
-        const run = Math.floor(elapsed / 160) % 2;
-        const baseX = w * 0.55 - p * 180;
-        for (let i = 0; i < 5; i++) {
-            const bx = baseX + i * 18, by = h * 0.78 - (i % 2) * 5;
-            ctx.fillStyle = i === 0 ? PLAYER_PALETTE.suit : '#AA7755';
-            ctx.fillRect(bx - 4, by - 20, 8, 16);
-            ctx.fillStyle = i === 0 ? '#FFCC88' : '#CC9977';
-            ctx.beginPath(); ctx.arc(bx, by - 24, 5, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = i === 0 ? PLAYER_PALETTE.legs : '#553322';
-            if (run) { ctx.fillRect(bx - 3, by - 4, 3, 8); ctx.fillRect(bx, by - 2, 3, 6); }
-            else { ctx.fillRect(bx - 3, by - 2, 3, 6); ctx.fillRect(bx, by - 4, 3, 8); }
-        }
-        ctx.fillStyle = '#ff4'; ctx.font = 'bold 14px "Courier New"'; ctx.textAlign = 'center';
-        ctx.fillText('GO GO GO!', w / 2, 30);
-        ctx.fillStyle = '#fff'; ctx.font = '12px "Courier New"';
-        ctx.fillText('Sprint for the airlock!', w / 2, h - 30); ctx.textAlign = 'left';
+        ctx.fillStyle = '#ff4'; ctx.font = 'bold 16px "Courier New"'; ctx.textAlign = 'center';
+        ctx.fillText('GO GO GO!', w / 2, 30); ctx.textAlign = 'left';
+        caption('Sprint for the airlock!', '#ffffff');
+    } else {
+        caption('"They\'re alive!"', '#ffffff');
     }
 }
 
@@ -1840,13 +1973,13 @@ function miniAnimRedrawRoom(ctx, w, h) {
     if (room && room.draw) room.draw(ctx, w, h, engine);
 }
 
-const PLAYER_PALETTE = PAL.PLAYER;
-
-function drawPlayerBody(ctx, px, py, s, armAngle, drawShadow = true) {
+function drawPlayerBody(ctx, px, py, s, armAngle, drawShadow = true, pose = {}) {
     // One character definition: the cutscene cel is literally the in-room
-    // front-facing sprite, so the ego can never drift between them.
+    // front-facing sprite (including its coverall colours), so the ego can
+    // never drift between them.
     if (drawShadow) engine.drawContactShadow(ctx, px, py + 12 * s, s);
-    engine.drawEgoFront(ctx, px, py, s, { armAngle: armAngle || 0 });
+    engine.drawEgoFront(engine._suitCtx(engine._pixelCtx(ctx)), px, py, s,
+        { ...pose, armAngle: armAngle || 0 });
 }
 
 function drawPlayerWakePose(ctx, px, groundY, s, pose) {

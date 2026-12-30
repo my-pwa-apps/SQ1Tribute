@@ -1858,11 +1858,8 @@ StarSweeper.defineRooms((engine) => {
                 ctx.fillStyle = '#AA6655';
                 ctx.fillRect(428, 232, 5, 6);
                 ctx.fillRect(482, 232, 5, 6);
-                // Empty glass - more detailed
-                ctx.fillStyle = 'rgba(160,160,210,0.3)';
-                ctx.fillRect(488, 228, 12, 14);
-                ctx.fillStyle = 'rgba(140,140,190,0.2)';
-                ctx.fillRect(490, 226, 8, 3);
+                // His glass; while he is drinking the cutscene holds it instead.
+                if (!eng.cutscene) drawAleGlass(ctx, 488, 228, eng.getFlag('pilot_has_drink'));
                 // Ring stain from glass
                 ctx.fillStyle = 'rgba(60,60,80,0.15)';
                 ctx.beginPath(); ctx.arc(494, 240, 7, 0, Math.PI * 2); ctx.fill();
@@ -2148,23 +2145,27 @@ StarSweeper.defineRooms((engine) => {
                                 // Draw player character at their position
                                 drawPlayerBody(ctx, savedPX, savedPY, engine.playerSpriteScale(savedPY), 0);
                                 // Pilot drinking animation
-                                const pilotX = 430, pilotY = 208;
-                                // Arm lifting drink
+                                // Zorthak raises his own glass in his own sleeve.
                                 const drinkP = Math.min(progress / 0.4, 1);
-                                ctx.fillStyle = '#556688';
-                                ctx.fillRect(pilotX + 12, pilotY - 8 - drinkP * 10, 8, 12);
-                                // Mug
-                                ctx.fillStyle = '#AA8844';
-                                ctx.fillRect(pilotX + 10, pilotY - 18 - drinkP * 10, 12, 8);
-                                ctx.fillStyle = '#DDAA44';
-                                ctx.fillRect(pilotX + 11, pilotY - 17 - drinkP * 10, 10, 5);
+                                const handX = 482 - drinkP * 22, handY = 232 - drinkP * 38;
+                                ctx.strokeStyle = '#664422';
+                                ctx.lineWidth = 7;
+                                ctx.beginPath();
+                                ctx.moveTo(466, 214);
+                                ctx.lineTo(478, 234 - drinkP * 8);
+                                ctx.lineTo(handX, handY);
+                                ctx.stroke();
+                                ctx.lineWidth = 1;
+                                drawAleGlass(ctx, handX - 4, handY - 8, true);
+                                ctx.fillStyle = '#AA6655';
+                                ctx.fillRect(handX - 3, handY - 2, 7, 6);
                                 // Satisfaction stars
                                 if (progress > 0.5) {
                                     const sp = (progress - 0.5) / 0.5;
                                     ctx.fillStyle = `rgba(255,255,100,${0.7 * (1 - sp)})`;
                                     ctx.font = `${8 + sp * 4}px "Courier New"`;
                                     ctx.textAlign = 'center';
-                                    ctx.fillText('*hic*', pilotX + 15, pilotY - 35 - sp * 15);
+                                    ctx.fillText('*hic*', 445, 160 - sp * 15);
                                     ctx.textAlign = 'left';
                                 }
                             },
@@ -2384,33 +2385,7 @@ StarSweeper.defineRooms((engine) => {
             if (!eng.getFlag('bought_ray')) {
                 ctx.fillStyle = CRAFT.edge;
                 ctx.fillRect(96, 106, 74, 27);
-                // Gun body
-                ctx.fillStyle = '#888899';
-                ctx.fillRect(100, 110, 45, 18);
-                // Grip
-                ctx.fillStyle = '#666677';
-                ctx.fillRect(100, 114, 15, 14);
-                ctx.fillStyle = '#555566';
-                ctx.fillRect(102, 116, 11, 10);
-                // Grip texture lines
-                ctx.fillStyle = '#777788';
-                ctx.fillRect(103, 118, 9, 1);
-                ctx.fillRect(103, 121, 9, 1);
-                ctx.fillRect(103, 124, 9, 1);
-                // Barrel
-                ctx.fillStyle = '#AAAACC';
-                ctx.fillRect(145, 114, 22, 8);
-                // Barrel tip glow
-                ctx.fillStyle = '#CCDDFF';
-                ctx.fillRect(165, 115, 4, 6);
-                // Trigger
-                ctx.fillStyle = '#444455';
-                ctx.fillRect(118, 124, 3, 5);
-                // Scope
-                ctx.fillStyle = '#999AAA';
-                ctx.fillRect(125, 107, 18, 5);
-                ctx.fillStyle = '#AABBCC';
-                ctx.fillRect(127, 108, 4, 3);
+                drawPulsarRay(ctx, 100, 107);
                 // "MK IV" text
                 ctx.fillStyle = '#BBBBDD';
                 ctx.font = '5px "Courier New"';

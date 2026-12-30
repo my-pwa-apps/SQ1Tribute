@@ -30,6 +30,9 @@ no audio device) and are now handled in the tests. Windows visual baselines were
 re-recorded after review; older ones still carried the removed CRT treatment.
 No open item was closed.
 
+A follow-up consistency pass (v1.0.116) made ships, characters and props look the
+same across rooms, cutscenes, portraits and item close-ups.
+
 ### Release Polish (2026-09-06, v1.0.114)
 
 Concrete follow-through on R14/R18 and release presentation, without changing
